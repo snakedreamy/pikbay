@@ -14,8 +14,8 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 use jiff::civil::Date;
-use jiff::Zoned;
-use rand::Rng;
+use jiff::ZonedDateTime;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::warn;
@@ -38,7 +38,7 @@ struct DailyQuotaCounter {
 }
 
 fn current_local_date() -> Date {
-    Zoned::now().date()
+    ZonedDateTime::now().date()
 }
 
 /// Speedtest backend state holding a 1 MiB incompressible buffer, per-IP rate limiters,
