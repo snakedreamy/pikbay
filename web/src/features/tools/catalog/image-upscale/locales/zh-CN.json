@@ -1,7 +1,7 @@
 {
   "name": "图片超分放大",
-  "description": "在浏览器本地放大图片，滑动对比细节。可选自训神经网络、空间重建或像素画模式。",
-  "keywords": "图片放大,超分辨率,高清修复,去噪,插画,截图,图标,照片,像素画,CNN,WebGL2,EASU,Pixel,AI",
+  "description": "在浏览器本地执行 2×–16× 超分放大并滑动对比细节，支持最高 32,768 px / 4 亿像素巨幅流式 PNG 直出。",
+  "keywords": "图片放大,超分辨率,高清修复,去噪,插画,截图,图标,照片,像素画,8x,16x,32K,CNN,WebGL2,EASU,Pixel,AI",
   "engine": "重建模式",
   "art": "插画 · 图标 · 截图 (CNN)",
   "photo": "写实照片 (CNN)",
@@ -12,6 +12,7 @@
   "png": "PNG 无损",
   "webp": "WebP 高清",
   "jpeg": "JPEG 白底",
+  "streamingBadge": "巨幅流式 PNG 直出",
   "choose": "选择图片",
   "hint": "拖入图片，或按 Ctrl+V 粘贴截图",
   "sample": "试用样图",
@@ -34,9 +35,9 @@
   "download": "下载图片",
   "invalid": "无法读取这张图片。请选择完整的 PNG、WebP 或 JPEG 文件。",
   "sampleError": "无法生成样图，请选择本地图片。",
-  "failed": "放大失败，请关闭占用内存的页面，或改用较小的图片重试。",
-  "exportError": "浏览器无法按所选格式导出，请改用 PNG 或缩小输出尺寸。",
-  "fileLimit": "文件超过 128 MiB，请选择较小的图片。",
-  "smallerScale": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px。输出单边不能超过 12,288 px，总像素不能超过 6,400 万，请改选 2×。",
-  "smallerFile": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px。即使选 2× 也会超出单边 12,288 px 或 6,400 万像素的上限，请先裁剪或缩小原图。"
+  "failed": "放大失败，请关闭占用内存的页面，或调低放大倍率重试。",
+  "exportError": "浏览器无法按所选格式导出，请改用 PNG 或调低放大倍率。",
+  "fileLimit": "文件超过 256 MiB，请选择较小的图片。",
+  "smallerScale": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px，超出单边 32,768 px 或 4 亿像素上限；当前图片最高可选 {{maxAllowed}}。",
+  "smallerFile": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px。即使选 2× 也会超出单边 32,768 px 或 4 亿像素上限，请先裁剪或缩小原图。"
 }

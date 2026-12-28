@@ -1,7 +1,7 @@
 {
   "name": "Image Super-Resolution Upscaler",
-  "description": "Enlarge images locally and slide to compare details. Choose a custom-trained CNN, spatial reconstruction or pixel art mode.",
-  "keywords": "image upscale,super resolution,resize,enlarge,denoise,illustration,screenshot,icon,photo,pixel art,CNN,WebGL2,EASU,AI",
+  "description": "Enlarge images 2×–16× locally and slide to compare details, with streaming lossless PNG export up to 32,768 px / 400 MP.",
+  "keywords": "image upscale,super resolution,resize,enlarge,denoise,illustration,screenshot,icon,photo,pixel art,8x,16x,32K,CNN,WebGL2,EASU,AI",
   "engine": "Reconstruction mode",
   "art": "Art, icons & screenshots (CNN)",
   "photo": "Photos (CNN)",
@@ -12,6 +12,7 @@
   "png": "Lossless PNG",
   "webp": "HQ WebP",
   "jpeg": "JPEG on white",
+  "streamingBadge": "Giant Streaming PNG",
   "choose": "Choose image",
   "hint": "Drop an image or paste with Ctrl+V",
   "sample": "Try sample",
@@ -34,9 +35,9 @@
   "download": "Download",
   "invalid": "Can't read this image. Choose an intact PNG, WebP or JPEG file.",
   "sampleError": "Can't generate the sample. Choose a local image instead.",
-  "failed": "Upscaling failed. Free some memory or try a smaller image.",
-  "exportError": "The browser couldn't export this format. Try PNG or reduce the output size.",
-  "fileLimit": "This file exceeds 128 MiB. Choose a smaller image.",
-  "smallerScale": "{{width}} × {{height}} at {{scale}}× produces {{target}} px. Output is limited to 12,288 px per side and 64 megapixels. Choose 2× instead.",
-  "smallerFile": "{{width}} × {{height}} at {{scale}}× produces {{target}} px. Even 2× exceeds 12,288 px per side or 64 megapixels. Crop or shrink the original first."
+  "failed": "Upscaling failed. Free some memory or try a lower scale factor.",
+  "exportError": "The browser couldn't export this format. Try PNG or reduce the scale factor.",
+  "fileLimit": "This file exceeds 256 MiB. Choose a smaller image.",
+  "smallerScale": "{{width}} × {{height}} at {{scale}}× produces {{target}} px, exceeding 32,768 px per side or 400 megapixels. Choose up to {{maxAllowed}} instead.",
+  "smallerFile": "{{width}} × {{height}} at {{scale}}× produces {{target}} px. Even 2× exceeds 32,768 px per side or 400 megapixels. Crop or shrink the original first."
 }

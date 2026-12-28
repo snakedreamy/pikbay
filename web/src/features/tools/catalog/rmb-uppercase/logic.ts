@@ -1,5 +1,5 @@
-// Lossless string-arithmetic RMB Chinese financial uppercase converter & reverse parser
-// Complies with People's Bank of China settlement voucher rules (up to 9,999,999,999,999,999.99 CNY).
+// Lossless string-arithmetic RMB Chinese financial uppercase converter, reverse parser & PBOC compliance validator
+// Complies with People's Bank of China《正确填写票据和结算凭证的基本规定》 (up to 9,999,999,999,999,999.99 CNY).
 
 export type RmbUnitStyle = 'yuan' | 'traditional';
 export type RmbDecimalMode = 'strict' | 'half-up';
@@ -10,7 +10,36 @@ export type RmbConversionError =
   | 'too_many_decimals'
   | 'out_of_range';
 
-export type RmbReverseError = 'empty' | 'invalid_uppercase' | 'out_of_range';
+export type RmbReverseError =
+  | 'empty'
+  | 'out_of_range'
+  | 'typo_character'
+  | 'sub_cent_unit'
+  | 'unknown_character'
+  | 'colloquial_ambiguity'
+  | 'duplicate_or_inverted_unit'
+  | 'consecutive_digits'
+  | 'missing_digit_before_unit'
+  | 'malformed_zero'
+  | 'invalid_fraction'
+  | 'strict_non_compliant'
+  | 'invalid_uppercase';
+
+export type RmbComplianceIssueCode =
+  | 'lowercase_or_variant_char'
+  | 'missing_yi_before_shi'
+  | 'missing_zero_gap'
+  | 'missing_zero_before_fen'
+  | 'redundant_zero_fraction'
+  | 'trailing_zheng_after_fen'
+  | 'missing_trailing_zheng'
+  | 'missing_yuan_unit'
+  | 'mixed_unit_zheng';
+
+export interface RmbComplianceIssue {
+  code: RmbComplianceIssueCode;
+  detail?: string;
+}
 
 export type VoucherColumnGroup = 'wanyi' | 'yi' | 'wan' | 'yuan' | 'frac';
 
@@ -49,7 +78,7 @@ export interface RmbConversionSuccess {
   formattedCurrency: string;
   /** Normalized 2-decimal numeric string, e.g. `107000.53` */
   plainNumeric: string;
-  /** Column-aligned accounting voucher cells (`亿 千 百 十 万 千 百 十 元 角 分`) */
+  /** Column-aligned accounting voucher cells (`亿 仟 佰 拾 万 仟 佰 拾 元 角 分`) */
   voucherCells: VoucherCell[];
 }
 
@@ -57,17 +86,32 @@ export type RmbConversionResult =
   | RmbConversionSuccess
   | { ok: false; error: RmbConversionError };
 
+export interface RmbReverseOptions {
+  unitStyle?: RmbUnitStyle;
+  /** When true, any PBOC non-standard issue causes `parseRmbUppercase` to reject with `strict_non_compliant`. */
+  strictPboc?: boolean;
+}
+
 export interface RmbReverseSuccess {
   ok: true;
   plainNumeric: string;
-  /** False when input used simplified digits (`一二三十毛`), omitted `壹` before `拾`, etc. */
+  /** False when input violated any PBOC voucher rule (colloquial digits, missing `壹`, bad `整`, missing `零`, etc.) */
   isCanonicalPboc: boolean;
+  /** Specific PBOC voucher compliance findings discovered while parsing */
+  issues: RmbComplianceIssue[];
   conversion: RmbConversionSuccess;
 }
 
-export type RmbReverseResult =
-  | RmbReverseSuccess
-  | { ok: false; error: RmbReverseError };
+export interface RmbReverseFailure {
+  ok: false;
+  error: RmbReverseError;
+  /** Exact offending character or token snippet for targeted user feedback */
+  detail?: string;
+  /** Populated when `strictPboc` rejected an otherwise decodable non-standard input */
+  issues?: RmbComplianceIssue[];
+}
+
+export type RmbReverseResult = RmbReverseSuccess | RmbReverseFailure;
 
 const MAX_INTEGER_DIGITS = 16;
 
@@ -164,10 +208,11 @@ export function buildVoucherCells(
   fen: number,
   isNegative: boolean
 ): VoucherCell[] {
-  // Minimum 9 integer columns (`亿 仟 佰 拾 万 仟 佰 拾 元`) matching standard Chinese vouchers,
-  // automatically expanding leftward up to 16 integer columns + 1 cap column for larger amounts.
   const minIntCols = 9;
-  const neededIntCols = Math.min(INTEGER_LEDGER_COLUMNS.length, Math.max(minIntCols, intDigits.length + 1));
+  const neededIntCols = Math.min(
+    INTEGER_LEDGER_COLUMNS.length,
+    Math.max(minIntCols, intDigits.length + 1)
+  );
   const startIdx = INTEGER_LEDGER_COLUMNS.length - neededIntCols;
   const activeIntCols = INTEGER_LEDGER_COLUMNS.slice(startIdx);
 
@@ -225,7 +270,6 @@ function stripSignAndCurrency(trimmed: string): ParsedPrefix | null {
   let negative = false;
   let sawCurrency = false;
 
-  // Allow at most one sign (`+`/`-`) and one currency prefix (`¥`/`￥`/`RMB`/`CNY`) in either order
   for (let step = 0; step < 2; step += 1) {
     rest = rest.trimStart();
     if (!sawSign && (rest.startsWith('-') || rest.startsWith('+'))) {
@@ -247,7 +291,6 @@ function stripSignAndCurrency(trimmed: string): ParsedPrefix | null {
 
   rest = rest.trimStart();
   if (!rest) return null;
-  // Reject duplicate signs or currency prefixes
   if (/^[+-]/.test(rest) || /^(?:[¥￥]|RMB|CNY)/i.test(rest)) {
     return null;
   }
@@ -344,8 +387,6 @@ export function convertAmountToRmb(
       return { ok: false, error: 'invalid_format' };
     }
     if (rawInt.includes(',')) {
-      // Accept standard 3-digit thousands (`1,234,567`) or Chinese 4-digit myriad (`1,2345,6789`) grouping;
-      // reject ambiguous European comma decimals (`12,50`) or malformed commas.
       const validCommaGroup =
         /^\d{1,3}(?:,\d{3})+$/.test(rawInt) || /^\d{1,4}(?:,\d{4})+$/.test(rawInt);
       if (!validCommaGroup) {
@@ -375,7 +416,6 @@ export function convertAmountToRmb(
     if (decimalMode === 'strict') {
       return { ok: false, error: 'too_many_decimals' };
     }
-    // Pre-bound check before BigInt allocation to avoid parsing huge pathological strings
     if (intDigits.length > MAX_INTEGER_DIGITS + 1) {
       return { ok: false, error: 'out_of_range' };
     }
@@ -403,7 +443,7 @@ export function convertAmountToRmb(
 }
 
 // ---------------------------------------------------------------------------
-// Reverse parser: Chinese RMB uppercase (and common colloquial variants) -> numeric
+// Reverse parser & strict PBOC compliance validator
 // ---------------------------------------------------------------------------
 
 const STANDARD_DIGIT_MAP: Readonly<Record<string, number>> = {
@@ -419,6 +459,29 @@ const STANDARD_DIGIT_MAP: Readonly<Record<string, number>> = {
   玖: 9,
 };
 
+// Lookalike misspellings & forbidden shorthand characters -> hard rejection to prevent voucher typos
+const FORBIDDEN_TYPO_SUGGESTIONS: Readonly<Record<string, string>> = {
+  园: '元 / 圆',
+  貮: '贰',
+  弍: '贰',
+  念: '贰拾',
+  廿: '贰拾',
+  卅: '叁拾',
+  卌: '肆拾',
+  另: '零',
+  洞: '零',
+  什: '拾',
+  陌: '佰',
+  阡: '仟',
+  份: '分',
+  脚: '角',
+  政: '正 / 整',
+  真: '整',
+};
+
+const SUB_CENT_UNITS = new Set(['厘', '毫', '丝']);
+
+// Colloquial lowercase / traditional characters -> flagged as non-standard compliance issue
 const VARIANT_CHAR_MAP: Readonly<Record<string, string>> = {
   〇: '零',
   一: '壹',
@@ -451,18 +514,60 @@ const SMALL_UNIT_MAP: Readonly<Record<string, number>> = {
   拾: 10,
 };
 
-interface FourGroupParse {
-  value: number;
-  nonStandard: boolean;
-}
+const ALLOWED_NORMALIZED_CHARS = new Set([
+  '零',
+  '壹',
+  '贰',
+  '叁',
+  '肆',
+  '伍',
+  '陆',
+  '柒',
+  '捌',
+  '玖',
+  '拾',
+  '佰',
+  '仟',
+  '万',
+  '亿',
+  '元',
+  '圆',
+  '角',
+  '分',
+  '整',
+  '正',
+  '负',
+]);
 
-function parseFourDigitGroup(grp: string, isFirstGroup: boolean): FourGroupParse | null {
-  if (!grp) return null;
+type GroupParseOutcome =
+  | {
+      ok: true;
+      value: number;
+      missingYiBeforeShi: boolean;
+      missingZeroGap: boolean;
+    }
+  | {
+      ok: false;
+      error: RmbReverseError;
+      detail?: string;
+    };
 
-  let nonStandard = false;
+function parseFourDigitGroup(
+  grp: string,
+  isFirstGroup: boolean,
+  trailingUnitLabel: string
+): GroupParseOutcome {
+  if (!grp) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: trailingUnitLabel };
+  }
+
+  let missingYiBeforeShi = false;
+  let missingZeroGap = false;
   let total = 0;
   let currentDigit: number | null = null;
+  let currentDigitChar = '';
   let lastUnit = 10000;
+  let lastUnitChar = '';
   let sawLeadingZero = false;
   let sawZeroSinceLastTerm = false;
   let termCount = 0;
@@ -472,12 +577,17 @@ function parseFourDigitGroup(grp: string, isFirstGroup: boolean): FourGroupParse
     const digit = STANDARD_DIGIT_MAP[ch];
 
     if (digit === 0) {
-      // Reject two consecutive `零零` or a pending unconsumed digit before `零` (e.g. `壹零`)
-      if (currentDigit !== null || sawZeroSinceLastTerm) {
-        return null;
+      if (sawZeroSinceLastTerm) {
+        return { ok: false, error: 'malformed_zero', detail: '零零' };
+      }
+      if (currentDigit !== null) {
+        return { ok: false, error: 'malformed_zero', detail: `${currentDigitChar}零` };
       }
       if (termCount === 0) {
-        if (isFirstGroup) return null;
+        if (isFirstGroup) {
+          const nextCh = grp[i + 1] ?? trailingUnitLabel;
+          return { ok: false, error: 'malformed_zero', detail: `零${nextCh}` };
+        }
         sawLeadingZero = true;
       }
       sawZeroSinceLastTerm = true;
@@ -485,47 +595,80 @@ function parseFourDigitGroup(grp: string, isFirstGroup: boolean): FourGroupParse
     }
 
     if (digit !== undefined) {
-      // Reject two consecutive digits without an intervening unit (`壹贰`)
-      if (currentDigit !== null) return null;
+      if (currentDigit !== null) {
+        return {
+          ok: false,
+          error: 'consecutive_digits',
+          detail: `${currentDigitChar}${ch}`,
+        };
+      }
       currentDigit = digit;
+      currentDigitChar = ch;
       continue;
     }
 
     const unit = SMALL_UNIT_MAP[ch];
     if (unit !== undefined) {
-      if (unit >= lastUnit) return null;
+      if (unit >= lastUnit) {
+        return {
+          ok: false,
+          error: 'duplicate_or_inverted_unit',
+          detail: `${lastUnitChar}${ch}`,
+        };
+      }
+      // `零仟` / `零佰` / `零拾` without an intervening non-zero digit is illegal
+      if (currentDigit === null && sawZeroSinceLastTerm) {
+        return { ok: false, error: 'malformed_zero', detail: `零${ch}` };
+      }
       if (currentDigit === null) {
-        // Colloquial bare `拾` (`拾万元` / `拾贰元`) omits mandatory tamper-proof `壹`
         if (unit === 10 && termCount === 0) {
           currentDigit = 1;
-          nonStandard = true;
+          missingYiBeforeShi = true;
         } else {
-          return null;
+          const prevCh = grp[i - 1] ?? '';
+          return {
+            ok: false,
+            error: 'missing_digit_before_unit',
+            detail: `${prevCh}${ch}`,
+          };
         }
       }
       if (termCount === 0 && !isFirstGroup && !sawLeadingZero && unit < 1000) {
-        nonStandard = true;
+        missingZeroGap = true;
       }
       total += currentDigit * unit;
       currentDigit = null;
+      currentDigitChar = '';
       lastUnit = unit;
+      lastUnitChar = ch;
       sawZeroSinceLastTerm = false;
       termCount += 1;
       continue;
     }
 
-    return null;
+    return { ok: false, error: 'unknown_character', detail: ch };
   }
 
   // Trailing ones digit (`...叁拾肆` or `...零肆`)
   if (currentDigit !== null) {
-    if (lastUnit <= 1) return null;
-    // Reject colloquial unit-drop ambiguity like `壹仟贰` (1200 vs 1002) or `壹万贰` (12000 vs 10002)
-    if (termCount > 0 && lastUnit >= 100 && !sawZeroSinceLastTerm) {
-      return null;
+    if (lastUnit <= 1) {
+      return { ok: false, error: 'consecutive_digits', detail: currentDigitChar };
     }
+    // Reject colloquial unit-drop ambiguity like `壹仟贰` (1200 vs 1002) or `叁佰陆` (360 vs 306)
+    if (termCount > 0 && lastUnit >= 100 && !sawZeroSinceLastTerm) {
+      return {
+        ok: false,
+        error: 'colloquial_ambiguity',
+        detail: `${lastUnitChar}${currentDigitChar}`,
+      };
+    }
+    // Reject `壹万贰` / `壹亿贰` where trailing section starts with a bare ones digit without `零`
     if (termCount === 0 && !isFirstGroup && !sawLeadingZero) {
-      return null;
+      return {
+        ok: false,
+        error: 'colloquial_ambiguity',
+        detail: currentDigitChar,
+      };
     }
     total += currentDigit;
     currentDigit = null;
@@ -533,101 +676,194 @@ function parseFourDigitGroup(grp: string, isFirstGroup: boolean): FourGroupParse
     termCount += 1;
   }
 
-  // Reject dangling trailing `零` (`壹仟零` or bare `零`)
-  if (sawZeroSinceLastTerm || termCount === 0 || total <= 0 || total > 9999) {
-    return null;
+  if (sawZeroSinceLastTerm) {
+    return {
+      ok: false,
+      error: 'malformed_zero',
+      detail: `零${trailingUnitLabel}`,
+    };
   }
 
-  return { value: total, nonStandard };
+  if (termCount === 0 || total <= 0 || total > 9999) {
+    return { ok: false, error: 'invalid_uppercase' };
+  }
+
+  return {
+    ok: true,
+    value: total,
+    missingYiBeforeShi,
+    missingZeroGap,
+  };
 }
 
-interface EightSectionParse {
-  value: bigint;
-  nonStandard: boolean;
-}
+type EightSectionOutcome =
+  | {
+      ok: true;
+      value: bigint;
+      missingYiBeforeShi: boolean;
+      missingZeroGap: boolean;
+    }
+  | {
+      ok: false;
+      error: RmbReverseError;
+      detail?: string;
+    };
 
-function parseEightDigitSection(sec: string, isLeadingSection: boolean): EightSectionParse | null {
-  if (!sec) return null;
+function parseEightDigitSection(
+  sec: string,
+  isLeadingSection: boolean,
+  sectionEndUnit: string
+): EightSectionOutcome {
+  if (!sec) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: sectionEndUnit };
+  }
   const parts = sec.split('万');
-  if (parts.length > 2) return null;
+  if (parts.length > 2) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: '万…万' };
+  }
 
   if (parts.length === 2) {
     const wanRaw = parts[0]!;
     const oneRaw = parts[1]!;
-    const wanParsed = parseFourDigitGroup(wanRaw, isLeadingSection);
-    if (!wanParsed) return null;
+    if (!wanRaw) {
+      return { ok: false, error: 'missing_digit_before_unit', detail: '万' };
+    }
+    const wanParsed = parseFourDigitGroup(wanRaw, isLeadingSection, '万');
+    if (!wanParsed.ok) return wanParsed;
     if (!oneRaw) {
       return {
+        ok: true,
         value: BigInt(wanParsed.value) * 10000n,
-        nonStandard: wanParsed.nonStandard,
+        missingYiBeforeShi: wanParsed.missingYiBeforeShi,
+        missingZeroGap: wanParsed.missingZeroGap,
       };
     }
-    const oneParsed = parseFourDigitGroup(oneRaw, false);
-    if (!oneParsed) return null;
+    const oneParsed = parseFourDigitGroup(oneRaw, false, sectionEndUnit);
+    if (!oneParsed.ok) {
+      if (oneParsed.error === 'colloquial_ambiguity' && oneRaw.length === 1) {
+        return {
+          ok: false,
+          error: 'colloquial_ambiguity',
+          detail: `万${oneRaw}`,
+        };
+      }
+      return oneParsed;
+    }
     return {
+      ok: true,
       value: BigInt(wanParsed.value) * 10000n + BigInt(oneParsed.value),
-      nonStandard: wanParsed.nonStandard || oneParsed.nonStandard,
+      missingYiBeforeShi: wanParsed.missingYiBeforeShi || oneParsed.missingYiBeforeShi,
+      missingZeroGap: wanParsed.missingZeroGap || oneParsed.missingZeroGap,
     };
   }
 
-  const singleParsed = parseFourDigitGroup(sec, isLeadingSection);
-  if (!singleParsed) return null;
+  const singleParsed = parseFourDigitGroup(sec, isLeadingSection, sectionEndUnit);
+  if (!singleParsed.ok) return singleParsed;
   return {
+    ok: true,
     value: BigInt(singleParsed.value),
-    nonStandard: singleParsed.nonStandard,
+    missingYiBeforeShi: singleParsed.missingYiBeforeShi,
+    missingZeroGap: singleParsed.missingZeroGap,
   };
 }
 
-interface FracParse {
-  jiao: number;
-  fen: number;
-  nonStandard: boolean;
-}
+type FracParseOutcome =
+  | {
+      ok: true;
+      jiao: number;
+      fen: number;
+      missingZeroBeforeFen: boolean;
+      redundantZeroFraction: boolean;
+    }
+  | {
+      ok: false;
+      error: RmbReverseError;
+      detail?: string;
+    };
 
-function parseFractionalChinese(fracStr: string, hasIntegerPart: boolean): FracParse | null {
+function parseFractionalChinese(fracStr: string, hasNonZeroIntegerYuan: boolean): FracParseOutcome {
   if (!fracStr) {
-    return { jiao: 0, fen: 0, nonStandard: false };
+    return {
+      ok: true,
+      jiao: 0,
+      fen: 0,
+      missingZeroBeforeFen: false,
+      redundantZeroFraction: false,
+    };
   }
 
-  // Match optional leading `零`, optional `<D>角`, optional `零`, optional `<D>分`
-  const m = fracStr.match(/^(零)?(?:([零壹贰叁肆伍陆柒捌玖])角)?(零)?(?:([零壹贰叁肆伍陆柒捌玖])分)?$/);
-  if (!m) return null;
+  // Detect inverted `分...角` or duplicate `角`/`分`
+  const jiaoCount = (fracStr.match(/角/g) ?? []).length;
+  const fenCount = (fracStr.match(/分/g) ?? []).length;
+  if (jiaoCount > 1) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: '角…角' };
+  }
+  if (fenCount > 1) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: '分…分' };
+  }
+  if (jiaoCount === 1 && fenCount === 1 && fracStr.indexOf('分') < fracStr.indexOf('角')) {
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: '分…角' };
+  }
+  if (/[拾佰仟万亿]/.test(fracStr)) {
+    return { ok: false, error: 'invalid_fraction', detail: fracStr };
+  }
+
+  const m = fracStr.match(
+    /^(零)?(?:([零壹贰叁肆伍陆柒捌玖])角)?(零)?(?:([零壹贰叁肆伍陆柒捌玖])分)?$/
+  );
+  if (!m) {
+    return { ok: false, error: 'invalid_fraction', detail: fracStr };
+  }
 
   const leadZero = Boolean(m[1]);
   const jiaoChar = m[2];
   const midZero = Boolean(m[3]);
   const fenChar = m[4];
 
-  if (!jiaoChar && !fenChar) return null;
-  if (leadZero && midZero) return null;
+  if (!jiaoChar && !fenChar) {
+    return { ok: false, error: 'malformed_zero', detail: fracStr };
+  }
+  if (leadZero && midZero) {
+    return { ok: false, error: 'malformed_zero', detail: fracStr };
+  }
 
-  let nonStandard = false;
+  let missingZeroBeforeFen = false;
+  let redundantZeroFraction = false;
   let jiao = 0;
   let fen = 0;
 
   if (jiaoChar) {
     jiao = STANDARD_DIGIT_MAP[jiaoChar] ?? 0;
     if (jiao === 0) {
-      if (!fenChar || leadZero || midZero) return null;
-      nonStandard = true;
+      if (!fenChar || leadZero || midZero) {
+        return { ok: false, error: 'malformed_zero', detail: fracStr };
+      }
+      redundantZeroFraction = true;
     }
   }
 
   if (fenChar) {
     fen = STANDARD_DIGIT_MAP[fenChar] ?? 0;
     if (fen === 0) {
-      if (!jiaoChar || midZero) return null;
-      nonStandard = true;
+      if (!jiaoChar || midZero) {
+        return { ok: false, error: 'malformed_zero', detail: fracStr };
+      }
+      redundantZeroFraction = true;
     }
-    if (!jiaoChar && hasIntegerPart && !leadZero) {
-      // Missing mandatory `零` between `元` and `分` (e.g. `叁佰贰拾伍元肆分`)
-      nonStandard = true;
+    if (!jiaoChar && hasNonZeroIntegerYuan && !leadZero) {
+      missingZeroBeforeFen = true;
     }
   } else if (midZero) {
-    return null;
+    return { ok: false, error: 'malformed_zero', detail: fracStr };
   }
 
-  return { jiao, fen, nonStandard };
+  return {
+    ok: true,
+    jiao,
+    fen,
+    missingZeroBeforeFen,
+    redundantZeroFraction,
+  };
 }
 
 function isAcceptedPbocVariant(
@@ -641,14 +877,10 @@ function isAcceptedPbocVariant(
     const bases = [conv.uppercase, conv.prefixedUppercase];
     for (const b of bases) {
       candidates.add(b);
-      // PBOC allows `整` / `正` after `角` when `分 === 0` (e.g. `壹仟肆佰零玖元伍角整`)
       if (conv.jiao > 0 && conv.fen === 0) {
         candidates.add(`${b}整`);
         candidates.add(`${b}正`);
       }
-      // PBOC Article 4(3): when `万` or `元` digit is `0` and `仟` / `角` is non-zero,
-      // `零` after `万` may be omitted and/or `零` after `元` before `角` may be included
-      // (e.g. `壹拾万柒仟元零伍角叁分`, `壹仟陆佰捌拾元零叁角贰分`).
       const noWanZero = b.replace(/万零(?=[壹贰叁肆伍陆柒捌玖]仟)/g, '万');
       candidates.add(noWanZero);
 
@@ -669,46 +901,84 @@ function isAcceptedPbocVariant(
 }
 
 /**
- * Parses a Chinese RMB uppercase string back into exact numeric form and checks
- * whether the original phrasing conforms strictly to PBOC voucher rules.
+ * Parses a Chinese RMB uppercase string back into exact numeric form and performs
+ * a comprehensive PBOC settlement-voucher compliance & anti-tampering audit.
  */
 export function parseRmbUppercase(
   rawText: string,
-  options: { unitStyle?: RmbUnitStyle } = {}
+  options: RmbReverseOptions = {}
 ): RmbReverseResult {
   const unitStyle: RmbUnitStyle = options.unitStyle ?? 'yuan';
+  const strictPboc = options.strictPboc ?? false;
   const compact = rawText.replace(/\s+/g, '');
   if (!compact) {
     return { ok: false, error: 'empty' };
   }
 
-  let usedVariantChar = false;
+  // Strip optional leading `人民币` before character-by-character vocabulary inspection
+  const withoutPrefix = compact.startsWith('人民币') ? compact.slice(3) : compact;
+  if (!withoutPrefix) {
+    return { ok: false, error: 'invalid_uppercase' };
+  }
+
+  const variantReplacements: string[] = [];
   let normalized = '';
-  for (const ch of compact) {
+
+  for (const ch of withoutPrefix) {
+    const typoTarget = FORBIDDEN_TYPO_SUGGESTIONS[ch];
+    if (typoTarget) {
+      return {
+        ok: false,
+        error: 'typo_character',
+        detail: `${ch} → ${typoTarget}`,
+      };
+    }
+    if (SUB_CENT_UNITS.has(ch)) {
+      return {
+        ok: false,
+        error: 'sub_cent_unit',
+        detail: ch,
+      };
+    }
     const mapped = VARIANT_CHAR_MAP[ch];
     if (mapped) {
-      usedVariantChar = true;
+      const pair = `${ch}→${mapped}`;
+      if (!variantReplacements.includes(pair)) {
+        variantReplacements.push(pair);
+      }
       normalized += mapped;
-    } else {
+    } else if (ALLOWED_NORMALIZED_CHARS.has(ch)) {
       normalized += ch;
+    } else {
+      return {
+        ok: false,
+        error: 'unknown_character',
+        detail: ch,
+      };
     }
   }
 
   let body = normalized;
-  if (body.startsWith('人民币')) {
-    body = body.slice(3);
-  }
-
   let isNegative = false;
   if (body.startsWith('负')) {
     isNegative = true;
     body = body.slice(1);
   }
+  if (body.includes('负')) {
+    return { ok: false, error: 'unknown_character', detail: '负' };
+  }
 
-  let hadTrailingZheng = false;
+  let trailingZhengChar: '整' | '正' | null = null;
   if (body.endsWith('整') || body.endsWith('正')) {
-    hadTrailingZheng = true;
+    trailingZhengChar = body.slice(-1) as '整' | '正';
     body = body.slice(0, -1);
+  }
+  if (body.includes('整') || body.includes('正')) {
+    return {
+      ok: false,
+      error: 'duplicate_or_inverted_unit',
+      detail: body.includes('整') ? '整' : '正',
+    };
   }
 
   if (!body) {
@@ -717,20 +987,42 @@ export function parseRmbUppercase(
 
   const yuanMatches = [...body.matchAll(/[元圆]/g)];
   if (yuanMatches.length > 1) {
-    return { ok: false, error: 'invalid_uppercase' };
+    return { ok: false, error: 'duplicate_or_inverted_unit', detail: '元…元' };
+  }
+
+  const issues: RmbComplianceIssue[] = [];
+  if (variantReplacements.length > 0) {
+    issues.push({
+      code: 'lowercase_or_variant_char',
+      detail: variantReplacements.join('、'),
+    });
   }
 
   let intVal = 0n;
   let fracStr = '';
-  let structNonStandard = false;
+  let missingYiBeforeShi = false;
+  let missingZeroGap = false;
   const hasYuan = yuanMatches.length === 1;
+  const usedYuanChar = hasYuan ? (yuanMatches[0]![0] as '元' | '圆') : null;
+
+  if (usedYuanChar && trailingZhengChar) {
+    if (
+      (usedYuanChar === '元' && trailingZhengChar === '正') ||
+      (usedYuanChar === '圆' && trailingZhengChar === '整')
+    ) {
+      issues.push({
+        code: 'mixed_unit_zheng',
+        detail: `${usedYuanChar}…${trailingZhengChar}`,
+      });
+    }
+  }
 
   if (hasYuan) {
     const yuanIdx = yuanMatches[0]!.index!;
     const intStr = body.slice(0, yuanIdx);
     fracStr = body.slice(yuanIdx + 1);
     if (!intStr) {
-      return { ok: false, error: 'invalid_uppercase' };
+      return { ok: false, error: 'missing_digit_before_unit', detail: usedYuanChar ?? '元' };
     }
 
     if (intStr === '零') {
@@ -738,56 +1030,87 @@ export function parseRmbUppercase(
     } else {
       const yiParts = intStr.split('亿');
       if (yiParts.length > 2) {
-        return { ok: false, error: 'invalid_uppercase' };
+        return { ok: false, error: 'duplicate_or_inverted_unit', detail: '亿…亿' };
       }
       if (yiParts.length === 2) {
-        const yiParsed = parseEightDigitSection(yiParts[0]!, true);
-        if (!yiParsed) return { ok: false, error: 'invalid_uppercase' };
+        if (!yiParts[0]) {
+          return { ok: false, error: 'missing_digit_before_unit', detail: '亿' };
+        }
+        const yiParsed = parseEightDigitSection(yiParts[0], true, '亿');
+        if (!yiParsed.ok) return yiParsed;
         let restVal = 0n;
-        if (yiParts[1]!) {
-          const restParsed = parseEightDigitSection(yiParts[1]!, false);
-          if (!restParsed) return { ok: false, error: 'invalid_uppercase' };
+        if (yiParts[1]) {
+          const restParsed = parseEightDigitSection(yiParts[1], false, usedYuanChar ?? '元');
+          if (!restParsed.ok) {
+            if (restParsed.error === 'colloquial_ambiguity' && yiParts[1].length === 1) {
+              return {
+                ok: false,
+                error: 'colloquial_ambiguity',
+                detail: `亿${yiParts[1]}`,
+              };
+            }
+            return restParsed;
+          }
           restVal = restParsed.value;
-          if (restParsed.nonStandard) structNonStandard = true;
+          if (restParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+          // If restVal < 10_000_000 (千万 place is empty) and yiParts[1] did not start with `零`
+          if (restVal > 0n && restVal < 10_000_000n && !yiParts[1].startsWith('零')) {
+            missingZeroGap = true;
+          }
+          if (restParsed.missingZeroGap) missingZeroGap = true;
         }
         intVal = yiParsed.value * 1_0000_0000n + restVal;
-        if (yiParsed.nonStandard) structNonStandard = true;
+        if (yiParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+        if (yiParsed.missingZeroGap) missingZeroGap = true;
       } else {
-        const secParsed = parseEightDigitSection(intStr, true);
-        if (!secParsed) return { ok: false, error: 'invalid_uppercase' };
+        const secParsed = parseEightDigitSection(intStr, true, usedYuanChar ?? '元');
+        if (!secParsed.ok) return secParsed;
         intVal = secParsed.value;
-        if (secParsed.nonStandard) structNonStandard = true;
+        if (secParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+        if (secParsed.missingZeroGap) missingZeroGap = true;
       }
     }
   } else if (body.includes('角') || body.includes('分')) {
-    // Sub-yuan voucher phrasing without `零元`, e.g. `伍角叁分` or `伍角整`
     if (/[拾佰仟万亿]/.test(body)) {
-      return { ok: false, error: 'invalid_uppercase' };
+      return { ok: false, error: 'invalid_fraction', detail: body };
     }
     intVal = 0n;
     fracStr = body;
   } else {
-    // Pure integer uppercase omitting `元整`, e.g. `壹拾万零柒仟`
-    structNonStandard = true;
+    issues.push({ code: 'missing_yuan_unit' });
     if (body === '零') {
       intVal = 0n;
     } else {
       const yiParts = body.split('亿');
-      if (yiParts.length > 2) return { ok: false, error: 'invalid_uppercase' };
+      if (yiParts.length > 2) {
+        return { ok: false, error: 'duplicate_or_inverted_unit', detail: '亿…亿' };
+      }
       if (yiParts.length === 2) {
-        const yiParsed = parseEightDigitSection(yiParts[0]!, true);
-        if (!yiParsed) return { ok: false, error: 'invalid_uppercase' };
+        if (!yiParts[0]) {
+          return { ok: false, error: 'missing_digit_before_unit', detail: '亿' };
+        }
+        const yiParsed = parseEightDigitSection(yiParts[0], true, '亿');
+        if (!yiParsed.ok) return yiParsed;
         let restVal = 0n;
-        if (yiParts[1]!) {
-          const restParsed = parseEightDigitSection(yiParts[1]!, false);
-          if (!restParsed) return { ok: false, error: 'invalid_uppercase' };
+        if (yiParts[1]) {
+          const restParsed = parseEightDigitSection(yiParts[1], false, '元');
+          if (!restParsed.ok) return restParsed;
           restVal = restParsed.value;
+          if (restParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+          if (restVal > 0n && restVal < 10_000_000n && !yiParts[1].startsWith('零')) {
+            missingZeroGap = true;
+          }
+          if (restParsed.missingZeroGap) missingZeroGap = true;
         }
         intVal = yiParsed.value * 1_0000_0000n + restVal;
+        if (yiParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+        if (yiParsed.missingZeroGap) missingZeroGap = true;
       } else {
-        const secParsed = parseEightDigitSection(body, true);
-        if (!secParsed) return { ok: false, error: 'invalid_uppercase' };
+        const secParsed = parseEightDigitSection(body, true, '元');
+        if (!secParsed.ok) return secParsed;
         intVal = secParsed.value;
+        if (secParsed.missingYiBeforeShi) missingYiBeforeShi = true;
+        if (secParsed.missingZeroGap) missingZeroGap = true;
       }
     }
   }
@@ -798,14 +1121,29 @@ export function parseRmbUppercase(
   }
 
   const fracParsed = parseFractionalChinese(fracStr, hasYuan && intVal > 0n);
-  if (!fracParsed) {
-    return { ok: false, error: 'invalid_uppercase' };
+  if (!fracParsed.ok) {
+    return fracParsed;
   }
 
   const { jiao, fen } = fracParsed;
-  if (fracParsed.nonStandard) structNonStandard = true;
-  if (fen > 0 && hadTrailingZheng) structNonStandard = true;
-  if (jiao === 0 && fen === 0 && hasYuan && !hadTrailingZheng) structNonStandard = true;
+  if (missingYiBeforeShi) {
+    issues.push({ code: 'missing_yi_before_shi' });
+  }
+  if (missingZeroGap) {
+    issues.push({ code: 'missing_zero_gap' });
+  }
+  if (fracParsed.missingZeroBeforeFen) {
+    issues.push({ code: 'missing_zero_before_fen' });
+  }
+  if (fracParsed.redundantZeroFraction) {
+    issues.push({ code: 'redundant_zero_fraction' });
+  }
+  if (fen > 0 && trailingZhengChar !== null) {
+    issues.push({ code: 'trailing_zheng_after_fen', detail: trailingZhengChar });
+  }
+  if (jiao === 0 && fen === 0 && hasYuan && trailingZhengChar === null) {
+    issues.push({ code: 'missing_trailing_zheng' });
+  }
 
   const isZero = intVal === 0n && jiao === 0 && fen === 0;
   const effectiveNeg = isNegative && !isZero;
@@ -821,15 +1159,31 @@ export function parseRmbUppercase(
       ? convPreferred
       : assembleConversion(effectiveNeg, intDigits, jiao, fen, false, 'traditional');
 
-  const isCanonicalPboc =
-    !usedVariantChar &&
-    !structNonStandard &&
-    isAcceptedPbocVariant(compact, convYuan, convTrad);
+  const matchesCanonicalSet = isAcceptedPbocVariant(compact, convYuan, convTrad);
+  // Catch any residual structural deviation (such as sub-yuan `伍角叁分` omitting `零元` when compared to canonical)
+  if (!matchesCanonicalSet && issues.length === 0) {
+    if (!hasYuan && (jiao > 0 || fen > 0)) {
+      issues.push({ code: 'missing_yuan_unit' });
+    } else {
+      issues.push({ code: 'missing_zero_gap' });
+    }
+  }
+
+  const isCanonicalPboc = issues.length === 0 && matchesCanonicalSet;
+
+  if (strictPboc && !isCanonicalPboc) {
+    return {
+      ok: false,
+      error: 'strict_non_compliant',
+      issues,
+    };
+  }
 
   return {
     ok: true,
     plainNumeric,
     isCanonicalPboc,
+    issues,
     conversion: convPreferred,
   };
 }

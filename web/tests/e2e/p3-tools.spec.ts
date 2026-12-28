@@ -126,6 +126,11 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
         await page.locator('#pk-rmb-reverse').fill('人民币拾万元整');
         await expect(page.locator('#pk-rmb-amount')).toHaveValue('100000.00');
         await expect(page.getByTestId('rmb-primary-uppercase')).toHaveText('壹拾万元整');
+        await expect(page.getByTestId('rmb-audit-issues')).toBeVisible();
+
+        // Verify lookalike typo hard rejection (`园` instead of `元/圆`)
+        await page.locator('#pk-rmb-reverse').fill('壹拾万零柒仟园整');
+        await expect(page.getByTestId('rmb-audit-error')).toBeVisible();
       } else if (id === 'unit-convert') {
         await expect(page.getByTestId('unit-convert-bench')).toBeVisible();
         await expect(page.getByTestId('uc-cap-TiB')).toHaveText('14.5519');
@@ -140,8 +145,15 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
       } else if (id === 'image-studio') {
         await expect(page.getByTestId('image-studio-bench')).toBeVisible();
         await expect(page.getByTestId('image-privacy-panel')).toContainText(/31\.2304/);
+        await expect(page.getByTestId('image-privacy-panel')).toContainText('SN-PKB-2026-9941');
+        await expect(page.getByTestId('image-embedded-thumb')).toBeVisible();
         await expect(page.getByTestId('image-output-stats')).toBeVisible({ timeout: 15_000 });
+        await page
+          .getByRole('button', { name: /Scrub In-Memory|内存无损剥离并重检/i })
+          .click();
+        await expect(page.getByTestId('image-embedded-thumb')).toHaveCount(0);
       } else if (id === 'image-upscale') {
+        await expect(page.getByRole('radio', { name: '16×' })).toBeVisible();
         const sampleBtn = page.locator('button.sample');
         await expect(sampleBtn).toBeVisible({ timeout: 10_000 });
         await sampleBtn.click();

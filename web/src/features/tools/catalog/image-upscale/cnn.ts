@@ -96,7 +96,7 @@ export function double(rgba: Float32Array, width: number, height: number, convol
     for (let x = 0; x < w; x++) {
       const center = ((y + RADIUS) * width + x + RADIUS) * 4;
       const phase = (y * w + x) * 4;
-      let opaque = true;
+      let changingAlpha = false;
       for (let c = 3; c >= 0; c--) {
         const p = center + c;
         let lo = rgba[p], hi = lo;
@@ -104,14 +104,23 @@ export function double(rgba: Float32Array, width: number, height: number, convol
           lo = Math.min(lo, rgba[i - 4], rgba[i], rgba[i + 4]);
           hi = Math.max(hi, rgba[i - 4], rgba[i], rgba[i + 4]);
         }
-        if (c === 3) opaque = lo === 1;
+        if (c === 3) changingAlpha = lo !== hi;
         for (let q = 0; q < 4; q++) {
           const dx = q & 1 ? 4 : -4;
           const dy = q & 2 ? stride : -stride;
           const bilinear = (9 * rgba[p] + 3 * (rgba[p + dx] + rgba[p + dy]) + rgba[p + dx + dy]) / 16;
-          const residual = opaque && c !== 3 ? delta[c * w * h * 4 + phase + q] : 0;
           const dst = ((2 * y + (q >> 1)) * 2 * w + 2 * x + (q & 1)) * 4;
-          pixels[dst + c] = Math.max(lo, Math.min(hi, bilinear + residual));
+          const i = phase + q;
+          if (c === 3) {
+            const change = changingAlpha && mask && bilinear > 0
+              ? (mask[i] + mask[plane + i] + mask[2 * plane + i]) / 3 : 0;
+            const alpha = Math.max(lo, Math.min(hi, bilinear + change));
+            pixels[dst + 3] = alpha;
+            coverage[q] = bilinear > 0 ? alpha / bilinear : 0;
+          } else {
+            pixels[dst + c] = changingAlpha ? bilinear * coverage[q]
+              : Math.max(lo, Math.min(hi, bilinear + delta[c * plane + i]));
+          }
         }
       }
     }

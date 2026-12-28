@@ -34,7 +34,6 @@ describe('rmb-uppercase logic', () => {
   });
 
   it('preserves full 16-digit precision beyond IEEE-754 MAX_SAFE_INTEGER without float drift', () => {
-    // 9,007,199,254,740,993.07 exceeds Number.MAX_SAFE_INTEGER (9,007,199,254,740,991)
     const unsafeFloatAmount = '9007199254740993.07';
     const res = convertAmountToRmb(unsafeFloatAmount);
     expect(res.ok).toBe(true);
@@ -113,17 +112,14 @@ describe('rmb-uppercase logic', () => {
   });
 
   it('enforces strict 2-decimal validation by default and supports exact half-up string rounding', () => {
-    // Trailing zeros beyond 2 decimal places lose no precision
     const trailingZero = convertAmountToRmb('128.5000');
     expect(trailingZero.ok && trailingZero.plainNumeric).toBe('128.50');
 
-    // Non-zero 3rd decimal is rejected in strict mode so invoice mismatches are never silent
     expect(convertAmountToRmb('128.505')).toEqual({
       ok: false,
       error: 'too_many_decimals',
     });
 
-    // Half-up rounding mode performs exact decimal carry without IEEE-754 float errors (e.g. 1.005 -> 1.01)
     const rounded = convertAmountToRmb('1.005', { decimalMode: 'half-up' });
     expect(rounded.ok).toBe(true);
     if (rounded.ok) {
@@ -135,7 +131,6 @@ describe('rmb-uppercase logic', () => {
     const carryToHundred = convertAmountToRmb('99.995', { decimalMode: 'half-up' });
     expect(carryToHundred.ok && carryToHundred.uppercase).toBe('壹佰元整');
 
-    // Rounding carry pushing 16 nines into 17 digits must trigger out_of_range
     expect(
       convertAmountToRmb('9999999999999999.995', { decimalMode: 'half-up' })
     ).toEqual({
@@ -146,7 +141,7 @@ describe('rmb-uppercase logic', () => {
 
   it('rejects malformed commas, scientific notation, duplicate signs, and garbage input', () => {
     const invalidInputs = [
-      '12,34', // European decimal comma / invalid 2-digit comma grouping
+      '12,34',
       ',123',
       '123,',
       '1,,234',
@@ -170,7 +165,6 @@ describe('rmb-uppercase logic', () => {
 
   it('builds accounting voucher cells with leading ¥ cap symbol and mandatory 元/角/分 digits', () => {
     const smallCells = buildVoucherCells('0', 0, 5, false);
-    // Minimum 9 integer columns + 2 fractional = 11 columns
     expect(smallCells).toHaveLength(11);
     const values = smallCells.map((c) => c.value);
     expect(values.slice(-4)).toEqual(['¥', '0', '0', '5']);
@@ -193,7 +187,7 @@ describe('rmb-uppercase logic', () => {
     ]);
   });
 
-  it('round-trips canonical & PBOC-variant uppercase strings and flags non-standard phrasing', () => {
+  it('round-trips canonical & PBOC-variant uppercase strings with zero false-positive warnings', () => {
     const roundTripAmounts = [
       '0.00',
       '0.05',
@@ -217,70 +211,117 @@ describe('rmb-uppercase logic', () => {
       expect(fwd.ok).toBe(true);
       if (!fwd.ok) continue;
 
-      const rev1 = parseRmbUppercase(fwd.uppercase);
+      const rev1 = parseRmbUppercase(fwd.uppercase, { strictPboc: true });
       expect(rev1.ok, `reverse failed for ${fwd.uppercase}`).toBe(true);
       if (rev1.ok) {
         expect(rev1.plainNumeric).toBe(amt);
         expect(rev1.isCanonicalPboc).toBe(true);
+        expect(rev1.issues).toEqual([]);
       }
 
-      const rev2 = parseRmbUppercase(fwd.prefixedUppercase);
+      const rev2 = parseRmbUppercase(fwd.prefixedUppercase, { strictPboc: true });
       expect(rev2.ok && rev2.plainNumeric).toBe(amt);
       expect(rev2.ok && rev2.isCanonicalPboc).toBe(true);
     }
 
-    // PBOC Article 4(3) dual valid phrasings must both be accepted as canonical
-    const alt1 = parseRmbUppercase('人民币壹拾万柒仟元零伍角叁分');
-    expect(alt1.ok && alt1.plainNumeric).toBe('107000.53');
-    expect(alt1.ok && alt1.isCanonicalPboc).toBe(true);
+    // PBOC Article 4(3) dual valid phrasings must pass strictPboc with zero issues
+    for (const [phrasing, expected] of [
+      ['人民币壹拾万柒仟元零伍角叁分', '107000.53'],
+      ['人民币壹仟陆佰捌拾元零叁角贰分', '1680.32'],
+      ['壹仟肆佰零玖圆伍角正', '1409.50'],
+    ] as const) {
+      const alt = parseRmbUppercase(phrasing, { strictPboc: true });
+      expect(alt.ok).toBe(true);
+      if (alt.ok) {
+        expect(alt.plainNumeric).toBe(expected);
+        expect(alt.isCanonicalPboc).toBe(true);
+        expect(alt.issues).toEqual([]);
+      }
+    }
+  });
 
-    const alt2 = parseRmbUppercase('人民币壹仟陆佰捌拾元零叁角贰分');
-    expect(alt2.ok && alt2.plainNumeric).toBe('1680.32');
-    expect(alt2.ok && alt2.isCanonicalPboc).toBe(true);
-
-    const alt3 = parseRmbUppercase('壹仟肆佰零玖圆伍角正');
-    expect(alt3.ok && alt3.plainNumeric).toBe('1409.50');
-    expect(alt3.ok && alt3.isCanonicalPboc).toBe(true);
-
-    // Colloquial / non-compliant inputs parse to exact value AND flag `isCanonicalPboc = false`
-    const nonStd1 = parseRmbUppercase('人民币拾万元整'); // Missing `壹` before `拾`
-    expect(nonStd1.ok).toBe(true);
-    if (nonStd1.ok) {
-      expect(nonStd1.plainNumeric).toBe('100000.00');
-      expect(nonStd1.isCanonicalPboc).toBe(false);
-      expect(nonStd1.conversion.uppercase).toBe('壹拾万元整');
+  it('diagnoses specific PBOC voucher compliance issues and rejects them under strictPboc', () => {
+    // 1. Missing mandatory anti-tampering `壹` before `拾`
+    const noYi = parseRmbUppercase('人民币拾万元整');
+    expect(noYi.ok).toBe(true);
+    if (noYi.ok) {
+      expect(noYi.plainNumeric).toBe('100000.00');
+      expect(noYi.isCanonicalPboc).toBe(false);
+      expect(noYi.issues.map((i) => i.code)).toContain('missing_yi_before_shi');
+    }
+    const noYiStrict = parseRmbUppercase('人民币拾万元整', { strictPboc: true });
+    expect(noYiStrict.ok).toBe(false);
+    if (!noYiStrict.ok) {
+      expect(noYiStrict.error).toBe('strict_non_compliant');
+      expect(noYiStrict.issues?.map((i) => i.code)).toContain('missing_yi_before_shi');
     }
 
-    const nonStd2 = parseRmbUppercase('三百二十五块零四分');
-    expect(nonStd2.ok).toBe(true);
-    if (nonStd2.ok) {
-      expect(nonStd2.plainNumeric).toBe('325.04');
-      expect(nonStd2.isCanonicalPboc).toBe(false);
+    // 2. Simplified / colloquial characters + missing `零` before `分` + missing `整`
+    const simp = parseRmbUppercase('三百二十五块四分');
+    expect(simp.ok).toBe(true);
+    if (simp.ok) {
+      expect(simp.plainNumeric).toBe('325.04');
+      expect(simp.issues.map((i) => i.code)).toEqual(
+        expect.arrayContaining(['lowercase_or_variant_char', 'missing_zero_before_fen'])
+      );
     }
 
-    const nonStd3 = parseRmbUppercase('壹佰元伍角叁分整'); // Trailing `整` after `分`
-    expect(nonStd3.ok).toBe(true);
-    if (nonStd3.ok) {
-      expect(nonStd3.plainNumeric).toBe('100.53');
-      expect(nonStd3.isCanonicalPboc).toBe(false);
+    // 3. Forbidden `整` after `分`
+    const zhengAfterFen = parseRmbUppercase('壹佰元伍角叁分整');
+    expect(zhengAfterFen.ok).toBe(true);
+    if (zhengAfterFen.ok) {
+      expect(zhengAfterFen.plainNumeric).toBe('100.53');
+      expect(zhengAfterFen.issues.map((i) => i.code)).toContain('trailing_zheng_after_fen');
     }
 
-    // Genuinely invalid / ambiguous uppercase strings must be rejected
-    const badUpper = [
-      '人民币',
-      '壹贰元整',
-      '壹佰贰仟元整',
-      '壹仟贰元整', // Ambiguous colloquial "一千二" (1200 vs 1002)
-      '壹万贰元整', // Ambiguous colloquial "一万二" (12000 vs 10002)
-      '壹亿贰亿元整',
-      '壹佰元伍拾分',
-      'Hello',
+    // 4. Missing trailing `整` on whole-yuan integer + mixed `元…正`
+    const noZheng = parseRmbUppercase('壹佰元');
+    expect(noZheng.ok && noZheng.issues.map((i) => i.code)).toContain('missing_trailing_zheng');
+
+    const mixedStyle = parseRmbUppercase('壹佰元正');
+    expect(mixedStyle.ok && mixedStyle.issues.map((i) => i.code)).toContain('mixed_unit_zheng');
+
+    // 5. Missing `零` across empty thousands place (`壹万贰佰元整`)
+    const gap = parseRmbUppercase('壹万贰佰元整');
+    expect(gap.ok && gap.plainNumeric).toBe('10200.00');
+    expect(gap.ok && gap.issues.map((i) => i.code)).toContain('missing_zero_gap');
+  });
+
+  it('catches lookalike typos, sub-cent units, malformed zeros, inverted units, and colloquial ambiguities with targeted error codes', () => {
+    const cases: ReadonlyArray<[string, string, string?]> = [
+      ['壹拾万零柒仟园整', 'typo_character', '园'],
+      ['壹佰貮拾元整', 'typo_character', '貮'],
+      ['廿伍元整', 'typo_character', '廿'],
+      ['壹佰另伍元整', 'typo_character', '另'],
+      ['壹拾元伍角叁分贰厘', 'sub_cent_unit', '厘'],
+      ['壹仟贰元整', 'colloquial_ambiguity', '仟贰'],
+      ['壹万贰元整', 'colloquial_ambiguity', '万贰'],
+      ['壹亿贰元整', 'colloquial_ambiguity', '亿贰'],
+      ['壹贰元整', 'consecutive_digits', '壹贰'],
+      ['壹佰贰仟元整', 'duplicate_or_inverted_unit', '佰仟'],
+      ['壹万贰万元整', 'duplicate_or_inverted_unit', '万…万'],
+      ['壹亿贰亿元整', 'duplicate_or_inverted_unit', '亿…亿'],
+      ['壹拾元叁分伍角', 'duplicate_or_inverted_unit', '分…角'],
+      ['壹仟零佰贰拾元整', 'malformed_zero', '零佰'],
+      ['零拾伍元整', 'malformed_zero', '零拾'],
+      ['零壹佰元整', 'malformed_zero', '零壹'],
+      ['壹佰零元整', 'malformed_zero', '零元'],
+      ['壹仟零万元整', 'malformed_zero', '零万'],
+      ['壹仟零零伍元整', 'malformed_zero', '零零'],
+      ['壹佰拾元整', 'missing_digit_before_unit', '佰拾'],
+      ['壹佰元伍拾分', 'invalid_fraction', '伍拾分'],
+      ['Hello', 'unknown_character', 'H'],
     ];
-    for (const bad of badUpper) {
-      expect(parseRmbUppercase(bad), `expected ${bad} to fail`).toEqual({
-        ok: false,
-        error: 'invalid_uppercase',
-      });
+
+    for (const [input, expectedErr, expectedSnippet] of cases) {
+      const res = parseRmbUppercase(input);
+      expect(res.ok, `expected "${input}" to be rejected`).toBe(false);
+      if (!res.ok) {
+        expect(res.error, `wrong error code for "${input}"`).toBe(expectedErr);
+        if (expectedSnippet) {
+          expect(res.detail).toContain(expectedSnippet);
+        }
+      }
     }
   });
 });

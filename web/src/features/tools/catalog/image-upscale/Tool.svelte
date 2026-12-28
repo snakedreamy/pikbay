@@ -1,17 +1,30 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { formatBytes, t, type InterpolationParams } from '../../../../lib/i18n/index.svelte';
-  import { Button, Icon, Segmented, Select } from '../../../../ui';
+  import { Badge, Button, Icon, Segmented, Select } from '../../../../ui';
   import Compare from './Compare.svelte';
-  import { fits, rasterType, MAX_BYTES, MODES, SCALES, type Mode, type Scale } from './logic';
+  import {
+    fits,
+    fitsCanvas,
+    MAX_BYTES,
+    MODES,
+    rasterType,
+    SCALES,
+    type Mode,
+    type Scale,
+  } from './logic';
   import { sampleImage } from './sample';
   import type { Reply, Request } from './worker';
 
+  const PREVIEW_CAP_SIDE = 4096;
+
   const tr = (key: string, params?: InterpolationParams) => t(key, params, 'tool:image-upscale');
-  const engines = $derived(MODES.map(value => ({ value, label: tr(value) })));
-  const scales = SCALES.map(n => ({ value: String(n), label: `${n}×` }));
-  const formats = $derived(['png', 'webp', 'jpeg'].map(value => ({ value, label: tr(value) })));
-  const views = $derived([{ value: 'fit', label: tr('fit') }, { value: 'native', label: '1:1' }]);
+  const engines = $derived(MODES.map((value) => ({ value, label: tr(value) })));
+  const scales = SCALES.map((n) => ({ value: String(n), label: `${n}×` }));
+  const views = $derived([
+    { value: 'fit', label: tr('fit') },
+    { value: 'native', label: '1:1' },
+  ]);
 
   let mode = $state<Mode>('art');
   let scale = $state<Scale>(2);
@@ -22,23 +35,37 @@
   let source = $state.raw<HTMLCanvasElement | null>(null);
   let output = $state.raw<HTMLCanvasElement | null>(null);
   let fileName = $state('');
-  let width = $state(0), height = $state(0);
+  let width = $state(0),
+    height = $state(0);
   let exportFile = $state<Blob>();
   let stage = $state<'read' | 'run' | 'encode' | 'idle'>('idle');
   let progress = $state(0);
   let backend = $state('');
+  let streamingMode = $state(false);
   let elapsed = $state(0);
   let error = $state('');
   let dragging = $state(false);
   let generation = 0;
   let worker: Worker | undefined;
   let pending: HTMLCanvasElement | undefined;
+
   const target = $derived(`${width * scale} × ${height * scale}`);
   const over = $derived(width > 0 && !fits(width, height, scale));
+  const needsStreamingPng = $derived(
+    width > 0 && fits(width, height, scale) && !fitsCanvas(width, height, scale)
+  );
+  const formats = $derived(
+    (needsStreamingPng || streamingMode ? ['png'] : ['png', 'webp', 'jpeg']).map((value) => ({
+      value,
+      label: tr(value),
+    }))
+  );
   const busy = $derived(stage !== 'idle');
 
   onMount(() => {
-    sampleImage().then(blob => sample = blob).catch(() => error = 'sampleError');
+    sampleImage()
+      .then((blob) => (sample = blob))
+      .catch(() => (error = 'sampleError'));
   });
   onDestroy(reset);
 
@@ -62,6 +89,7 @@
     exportFile = undefined;
     progress = elapsed = 0;
     backend = error = '';
+    streamingMode = false;
     stage = 'idle';
   }
 
@@ -81,6 +109,15 @@
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx || ctx.isContextLost()) throw new Error('Canvas allocation failed');
     return ctx;
+  }
+
+  function bestFittingScale(w: number, h: number, desired: Scale): Scale {
+    if (fits(w, h, desired)) return desired;
+    for (let i = SCALES.length - 1; i >= 0; i--) {
+      const candidate = SCALES[i]!;
+      if (fits(w, h, candidate)) return candidate;
+    }
+    return 2;
   }
 
   async function load(blob: Blob, name: string) {
@@ -108,6 +145,9 @@
       height = img.naturalHeight;
       if (!width || !height) throw new Error('Invalid raster');
       if (!fits(width, height, 2)) return;
+      if (!fits(width, height, scale)) {
+        scale = bestFittingScale(width, height, scale);
+      }
       const ctx = drawing(width, height);
       ctx.drawImage(img, 0, 0);
       fileName = name;
@@ -129,7 +169,9 @@
   }
 
   function paste(e: ClipboardEvent) {
-    const file = Array.from(e.clipboardData?.files ?? []).find(f => f.type.startsWith('image/'));
+    const file = Array.from(e.clipboardData?.files ?? []).find((f) =>
+      f.type.startsWith('image/')
+    );
     if (!file || e.defaultPrevented) return;
     e.preventDefault();
     void load(file, file.name || 'clipboard.png');
@@ -154,10 +196,39 @@
       error = 'failed';
     };
     try {
-      const weights = mode === 'art' || mode === 'photo' ? (await import('./weights')).weights[mode] : undefined;
+      const weights =
+        mode === 'art' || mode === 'photo' ? (await import('./weights')).weights[mode] : undefined;
       if (id !== generation) return;
-      const ctx = drawing(width * scale, height * scale);
-      pending = ctx.canvas;
+
+      const outW = width * scale;
+      const outH = height * scale;
+      let useStreamPng = !fitsCanvas(width, height, scale);
+      let ctx: CanvasRenderingContext2D;
+      let previewRatio = 1;
+
+      if (!useStreamPng) {
+        try {
+          ctx = drawing(outW, outH);
+        } catch {
+          // Device canvas backing store exhausted; seamlessly fall back to streaming PNG + bounded preview
+          useStreamPng = true;
+        }
+      }
+
+      if (useStreamPng) {
+        format = 'png';
+        streamingMode = true;
+        previewRatio = Math.min(1, PREVIEW_CAP_SIDE / Math.max(outW, outH));
+        ctx = drawing(
+          Math.max(1, Math.round(outW * previewRatio)),
+          Math.max(1, Math.round(outH * previewRatio))
+        );
+        ctx.imageSmoothingEnabled = mode !== 'pixel';
+        ctx.imageSmoothingQuality = 'high';
+      }
+
+      pending = ctx!.canvas;
+      let scratchTile: HTMLCanvasElement | undefined;
       const data = source.getContext('2d')!.getImageData(0, 0, width, height).data;
       const task = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       worker = task;
@@ -167,28 +238,62 @@
         if (id !== generation) return;
         if (msg.type === 'error') return fail();
         if (msg.type === 'done') {
+          if (scratchTile) scratchTile.width = 0;
           worker = pending = undefined;
           elapsed = msg.ms;
-          output = ctx.canvas;
-          void encode();
+          output = ctx!.canvas;
+          if (useStreamPng && msg.blob) {
+            exportFile = msg.blob;
+            stage = 'idle';
+          } else {
+            void encode();
+          }
           return;
         }
         try {
-          const { x, y, data, width: w, height: h } = msg.tile;
-          ctx.putImageData(new ImageData(data, w, h), x, y);
-          if (ctx.isContextLost()) throw new Error('Canvas unavailable');
+          const { x, y, data: tileBytes, width: w, height: h } = msg.tile;
+          if (!useStreamPng) {
+            ctx!.putImageData(new ImageData(tileBytes, w, h), x, y);
+          } else {
+            if (!scratchTile) scratchTile = document.createElement('canvas');
+            if (scratchTile.width !== w) scratchTile.width = w;
+            if (scratchTile.height !== h) scratchTile.height = h;
+            scratchTile.getContext('2d')!.putImageData(new ImageData(tileBytes, w, h), 0, 0);
+            ctx!.drawImage(
+              scratchTile,
+              x * previewRatio,
+              y * previewRatio,
+              w * previewRatio,
+              h * previewRatio
+            );
+          }
+          if (ctx!.isContextLost()) throw new Error('Canvas unavailable');
           written += w * h;
-          progress = Math.floor(100 * written / (ctx.canvas.width * ctx.canvas.height));
+          progress = Math.floor((100 * written) / (outW * outH));
           backend = msg.gpu ? 'WebGL2 GPU' : 'Worker CPU';
           task.postMessage('next');
-        } catch { fail(); }
+        } catch {
+          if (scratchTile) scratchTile.width = 0;
+          fail();
+        }
       };
-      task.postMessage({ src: { width, height, data }, mode, scale, weights } satisfies Request, [data.buffer]);
-    } catch { fail(); }
+      task.postMessage(
+        {
+          src: { width, height, data },
+          mode,
+          scale,
+          weights,
+          streamPng: useStreamPng,
+        } satisfies Request,
+        [data.buffer]
+      );
+    } catch {
+      fail();
+    }
   }
 
   async function encode() {
-    if (!output) return;
+    if (!output || streamingMode) return;
     const id = ++generation;
     stage = 'encode';
     exportFile = undefined;
@@ -204,7 +309,9 @@
       }
       const canvas = matte ?? output;
       const type = `image/${format}`;
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.95));
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, type, 0.95)
+      );
       if (generation !== id) return;
       if (!blob || blob.type !== type) throw new Error('Encoder unavailable');
       exportFile = blob;
@@ -218,9 +325,10 @@
 
   function download() {
     if (!exportFile) return;
+    const ext = streamingMode ? 'png' : format === 'jpeg' ? 'jpg' : format;
     const link = document.createElement('a');
     link.href = URL.createObjectURL(exportFile);
-    link.download = `${fileName.replace(/\.[^.]+$/, '')}-${mode}-${scale}x.${format === 'jpeg' ? 'jpg' : format}`;
+    link.download = `${fileName.replace(/\.[^.]+$/, '')}-${mode}-${scale}x.${ext}`;
     link.click();
     URL.revokeObjectURL(link.href);
   }
@@ -228,19 +336,61 @@
 
 <svelte:window onpaste={paste} />
 
-<div class="bench" role="group" aria-label={tr('name')} class:dragging
-  ondragover={(e) => { e.preventDefault(); dragging = true; }}
-  ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging = false; }}
-  ondrop={drop}>
-  <input hidden bind:this={input} type="file" accept="image/png,image/jpeg,image/webp" onchange={pick} />
+<div
+  class="bench"
+  role="group"
+  aria-label={tr('name')}
+  class:dragging
+  ondragover={(e) => {
+    e.preventDefault();
+    dragging = true;
+  }}
+  ondragleave={(e) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging = false;
+  }}
+  ondrop={drop}
+>
+  <input
+    hidden
+    bind:this={input}
+    type="file"
+    accept="image/png,image/jpeg,image/webp"
+    onchange={pick}
+  />
   <div class="controls">
     <div class="engine">
-      <Segmented value={mode} options={engines} ariaLabel={tr('engine')} onchange={v => { mode = v as Mode; void run(); }} />
+      <Segmented
+        value={mode}
+        options={engines}
+        ariaLabel={tr('engine')}
+        onchange={(v) => {
+          mode = v as Mode;
+          void run();
+        }}
+      />
     </div>
     <div class="settings">
-      <Segmented value={String(scale)} options={scales} ariaLabel={tr('scale')} onchange={v => { scale = Number(v) as Scale; void run(); }} />
-      <Select inline value={format} options={formats} ariaLabel={tr('format')} disabled={stage === 'encode'}
-        onchange={v => { format = v; void encode(); }} />
+      <Segmented
+        value={String(scale)}
+        options={scales}
+        ariaLabel={tr('scale')}
+        onchange={(v) => {
+          scale = Number(v) as Scale;
+          if (!fitsCanvas(width, height, scale)) format = 'png';
+          void run();
+        }}
+      />
+      <Select
+        inline
+        value={needsStreamingPng || streamingMode ? 'png' : format}
+        options={formats}
+        ariaLabel={tr('format')}
+        disabled={stage === 'encode' || needsStreamingPng || streamingMode}
+        onchange={(v) => {
+          format = v;
+          void encode();
+        }}
+      />
     </div>
   </div>
 
@@ -248,19 +398,30 @@
     <div class="filebar">
       <span class="name" title={fileName}><Icon name="image" size="sm" /><span>{fileName}</span></span>
       <span class="dimensions mono">{width} × {height} → {target} px</span>
+      {#if needsStreamingPng || streamingMode}
+        <Badge tone="info">{tr('streamingBadge')}</Badge>
+      {/if}
       <Segmented size="sm" bind:value={view} options={views} ariaLabel={tr('zoom')} />
     </div>
   {/if}
 
   <div class="screen" class:loaded={source !== null}>
     {#if source}
-      <Compare {source} result={output} native={view === 'native'} {scale} pixel={mode === 'pixel'} />
+      <Compare
+        {source}
+        result={output}
+        native={view === 'native'}
+        {scale}
+        pixel={mode === 'pixel'}
+      />
     {:else}
       <div class="empty">
         <div class="drop">
-          <Button variant="primary" icon="upload" size="lg" onclick={() => input.click()}>{tr('choose')}</Button>
+          <Button variant="primary" icon="upload" size="lg" onclick={() => input.click()}>
+            {tr('choose')}
+          </Button>
           <p>{tr('hint')}</p>
-          <span class="mono">PNG · WebP · JPEG / 128 MiB</span>
+          <span class="mono">PNG · WebP · JPEG / 256 MiB · 32K / 400 MP</span>
         </div>
         {#if sample}
           <button class="sample" onclick={() => sample && load(sample, 'alpine.jpg')}>
@@ -274,9 +435,17 @@
   </div>
 
   {#if error || over}
-    <p class="fault" role="alert">{over
-      ? tr(fits(width, height, 2) ? 'smallerScale' : 'smallerFile', { width, height, scale, target })
-      : tr(error)}</p>
+    <p class="fault" role="alert">
+      {over
+        ? tr(fits(width, height, 2) ? 'smallerScale' : 'smallerFile', {
+            width,
+            height,
+            scale,
+            target,
+            maxAllowed: `${bestFittingScale(width, height, scale)}×`,
+          })
+        : tr(error)}
+    </p>
   {/if}
 
   {#if source || busy}
@@ -308,21 +477,59 @@
 </div>
 
 <style>
-  .bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .controls, .settings, .footer, .actions, .filebar, .name, .readout {
+  .bench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .controls,
+  .settings,
+  .footer,
+  .actions,
+  .filebar,
+  .name,
+  .readout {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.75rem;
   }
-  .controls, .footer { justify-content: space-between; }
-  .name { flex: 1; min-width: 5rem; flex-wrap: nowrap; gap: 0.5rem; font-size: var(--text-base); }
-  .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dimensions, .readout { font-size: var(--text-xs); color: var(--ink-2); }
-  .readout { margin-left: auto; gap: 0.625rem; }
-  .screen { min-height: 17rem; display: grid; place-items: center; }
-  .screen.loaded { height: clamp(19rem, 48dvh, 36rem); }
-  .screen::after { display: none; }
+  .controls,
+  .footer {
+    justify-content: space-between;
+  }
+  .name {
+    flex: 1;
+    min-width: 5rem;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    font-size: var(--text-base);
+  }
+  .name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dimensions,
+  .readout {
+    font-size: var(--text-xs);
+    color: var(--ink-2);
+  }
+  .readout {
+    margin-left: auto;
+    gap: 0.625rem;
+  }
+  .screen {
+    min-height: 17rem;
+    display: grid;
+    place-items: center;
+  }
+  .screen.loaded {
+    height: clamp(19rem, 48dvh, 36rem);
+  }
+  .screen::after {
+    display: none;
+  }
   .empty {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -331,19 +538,44 @@
     width: min(100%, 40rem);
     padding: 2rem 0;
   }
-  .drop, .sample {
+  .drop,
+  .sample {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.75rem;
     font-size: var(--text-base);
   }
-  .drop .mono { color: var(--screen-ink-2); font-size: 0.6875rem; }
-  .sample { padding: 0; border: none; background: none; color: var(--screen-mint); }
-  .sample span { display: flex; gap: 0.375rem; align-items: center; font-weight: 600; }
-  .sample img { border-radius: var(--r-key); box-shadow: var(--plate-shadow); max-width: 100%; height: auto; }
-  .sample:hover span { text-decoration: underline; text-underline-offset: 3px; }
-  .dragging .screen { outline: 2px dashed var(--mint); outline-offset: -3px; }
+  .drop .mono {
+    color: var(--screen-ink-2);
+    font-size: 0.6875rem;
+  }
+  .sample {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--screen-mint);
+  }
+  .sample span {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+    font-weight: 600;
+  }
+  .sample img {
+    border-radius: var(--r-key);
+    box-shadow: var(--plate-shadow);
+    max-width: 100%;
+    height: auto;
+  }
+  .sample:hover span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .dragging .screen {
+    outline: 2px dashed var(--mint);
+    outline-offset: -3px;
+  }
   .cover {
     position: absolute;
     inset: 0;
@@ -353,24 +585,66 @@
     color: var(--screen-mint);
     pointer-events: none;
   }
-  .fault { color: var(--fault); font-size: var(--text-base); }
+  .fault {
+    color: var(--fault);
+    font-size: var(--text-base);
+  }
   @media (max-width: 980px) {
-    .engine, .settings { width: 100%; }
-    .engine :global(.pk-segmented) { display: flex; }
-    .engine :global(button) { flex: 1; padding-inline: 0.4rem; }
-    .settings { justify-content: space-between; }
+    .engine,
+    .settings {
+      width: 100%;
+    }
+    .engine :global(.pk-segmented) {
+      display: flex;
+    }
+    .engine :global(button) {
+      flex: 1;
+      padding-inline: 0.4rem;
+    }
+    .settings {
+      justify-content: space-between;
+    }
   }
   @media (max-width: 710px) {
-    .engine :global(.pk-segmented) { display: grid; height: auto; grid-template-columns: 1fr 1fr; }
-    .engine :global(button) { min-height: 2.375rem; white-space: normal; line-height: 1.2; }
-    .settings :global(.pk-segmented button) { min-width: 2.3rem; padding-inline: 0.4rem; }
-    .dimensions, .readout { width: 100%; }
-    .dimensions { order: 1; }
-    .readout { order: -1; }
-    .readout:empty { display: none; }
-    .empty { grid-template-columns: 1fr; gap: 1.875rem; }
-    .empty .sample img { width: 10rem; }
-    .actions { gap: 0.5rem; }
-    .footer { gap: 0.625rem; }
+    .engine :global(.pk-segmented) {
+      display: grid;
+      height: auto;
+      grid-template-columns: 1fr 1fr;
+    }
+    .engine :global(button) {
+      min-height: 2.375rem;
+      white-space: normal;
+      line-height: 1.2;
+    }
+    .settings :global(.pk-segmented button) {
+      min-width: 2.1rem;
+      padding-inline: 0.35rem;
+    }
+    .dimensions,
+    .readout {
+      width: 100%;
+    }
+    .dimensions {
+      order: 1;
+    }
+    .readout {
+      order: -1;
+    }
+    .readout:empty {
+      display: none;
+    }
+    .empty {
+      grid-template-columns: 1fr;
+      gap: 1.875rem;
+    }
+    .empty .sample img {
+      width: 10rem;
+    }
+    .actions {
+      gap: 0.5rem;
+    }
+    .footer {
+      gap: 0.625rem;
+    }
   }
 </style>

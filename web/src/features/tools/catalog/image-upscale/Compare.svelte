@@ -20,7 +20,8 @@
   let gesture: { id: number; pan: boolean; x: number; y: number } | undefined;
   const density = window.devicePixelRatio || 1;
   const zoom = $derived(native ? scale / density : Math.min(viewW / source.width, viewH / source.height));
-  const fullW = $derived(Math.round(source.width * zoom)), fullH = $derived(Math.round(source.height * zoom));
+  const fullW = $derived(Math.max(1, Math.round(source.width * zoom)));
+  const fullH = $derived(Math.max(1, Math.round(source.height * zoom)));
   const width = $derived(Math.min(fullW, viewW)), height = $derived(Math.min(fullH, viewH));
   const overflowX = $derived(fullW - width), overflowY = $derived(fullH - height);
   const pannable = $derived(overflowX > 0 || overflowY > 0);
