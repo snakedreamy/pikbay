@@ -47,29 +47,30 @@ function begin({ src, mode, scale, weights, streamPng }: Request) {
 
   let convolve: Convolve | undefined;
   if (weights) {
-    const layers = decodeModel(weights);
-    const cpu = cpuConvolution(layers);
+    const model = decodeModel(weights);
+    const cpu = cpuConvolution(model);
     try {
-      gpu = createAccelerator(layers);
+      gpu = createAccelerator(model);
     } catch (error) {
       console.warn('WebGL2 initialization failed; using CPU', error);
     }
-    convolve = (pixels, w, h) => {
+    convolve = (pixels, w, h, nativeScale) => {
       if (gpu) {
         try {
-          return gpu.convolve(pixels, w, h);
+          return gpu.convolve(pixels, w, h, nativeScale);
         } catch (error) {
           console.warn('WebGL2 unavailable; continuing on CPU', error);
           gpu?.dispose();
           gpu = undefined;
         }
       }
-      return cpu(pixels, w, h);
+      return cpu(pixels, w, h, nativeScale);
     };
   }
 
   const maxTile = maxTileForScale(scale);
-  const cpuTile = scale === 2 ? 96 : scale <= 4 ? 48 : scale === 8 ? 24 : 12;
+  // Keep the largest valid CPU pass at 64 × 64, including the second pass at 8× and 16×.
+  const cpuTile = scale <= 4 ? 64 : 16;
   const size = convolve && !gpu ? Math.min(maxTile, cpuTile) : maxTile;
 
   if (streamPng) {

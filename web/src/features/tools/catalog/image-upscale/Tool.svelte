@@ -196,8 +196,9 @@
       error = 'failed';
     };
     try {
-      const weights =
-        mode === 'art' || mode === 'photo' ? (await import('./weights')).weights[mode] : undefined;
+      let weights: string | undefined;
+      if (mode === 'art') weights = (await import('./weights-art')).default;
+      else if (mode === 'photo') weights = (await import('./weights-photo')).default;
       if (id !== generation) return;
 
       const outW = width * scale;

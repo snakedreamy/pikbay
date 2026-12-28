@@ -1,7 +1,9 @@
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { cpuConvolution, decodeModel } from './cnn';
+import { cpuConvolution, decodeModel, RADIUS, reconstructNative, type Convolve } from './cnn';
+import { SIDE } from './gpu';
 import {
+  cnnSourceHalo,
   fits,
   fitsCanvas,
   MAX_BYTES,
@@ -83,38 +85,86 @@ describe('image-upscale', () => {
     expect(rasterType(new TextEncoder().encode('<svg/>'))).toBeUndefined();
   });
 
-  it('matches the original unfused FP32 checkpoints at 2× across borders and shuffle phases', () => {
-    const sample13x9 = fixture(13, 9, (x, y) =>
+  it.each([2, 4] as const)('matches the PyTorch FP32 checkpoints at %i× including every shuffle phase', (scale) => {
+    const sample = fixture(13, 9, (x, y) =>
       [0, 1, 2, 3].map((c) => (c === 3 ? 255 : (x * 31 + y * 29 + x * y * 3 + c * 67) % 256))
     );
     const reference = {
-      art: [
-        [0, 68, 135],
-        [9, 79, 140],
-        [76, 144, 231],
-        [207, 35, 82],
-        [155, 206, 59],
-        [105, 188, 217],
-        [124, 191, 2],
-      ],
-      photo: [
-        [0, 67, 134],
-        [10, 77, 144],
-        [70, 141, 226],
-        [219, 33, 82],
-        [164, 212, 58],
-        [109, 180, 222],
-        [124, 186, 2],
-      ],
+      art: {
+        2: [
+          [0, 67, 134], [124, 186, 2], [51, 115, 183], [61, 141, 206],
+          [61, 149, 203], [85, 172, 218],
+        ],
+        4: [
+          [1, 68, 136], [124, 191, 2], [60, 127, 182], [45, 129, 193],
+          [39, 137, 211], [39, 145, 231], [40, 127, 189], [49, 131, 203],
+          [58, 142, 224], [61, 156, 249], [30, 128, 203], [54, 132, 219],
+          [70, 146, 238], [77, 166, 252], [33, 135, 229], [59, 140, 247],
+          [78, 155, 252], [90, 177, 252],
+        ],
+      },
+      photo: {
+        2: [
+          [0, 67, 134], [124, 191, 2], [60, 115, 176], [73, 135, 211],
+          [75, 143, 216], [93, 156, 228],
+        ],
+        4: [
+          [0, 67, 134], [124, 188, 2], [70, 103, 174], [59, 113, 183],
+          [57, 121, 192], [67, 130, 206], [58, 113, 183], [64, 124, 194],
+          [72, 134, 205], [80, 142, 220], [59, 125, 195], [74, 138, 206],
+          [86, 149, 215], [95, 158, 222], [72, 140, 212], [87, 153, 224],
+          [100, 165, 225], [112, 176, 214],
+        ],
+      },
     };
+    const width = sample.width * scale;
+    const indices = [0, width * sample.height * scale - 1];
+    for (let y = 0; y < scale; y++) {
+      for (let x = 0; x < scale; x++) indices.push((3 * scale + y) * width + 6 * scale + x);
+    }
     for (const mode of ['art', 'photo'] as const) {
-      const result = render(mode, 2, 192, sample13x9);
-      [0, 27, 106, 188, 223, 356, 467].forEach((p, i) => {
+      const result = render(mode, scale, 192, sample);
+      indices.forEach((p, i) => {
         for (let c = 0; c < 3; c++) {
-          expect(Math.abs(result[p * 4 + c]! - reference[mode][i]![c]!)).toBeLessThanOrEqual(1);
+          expect(Math.abs(result[p * 4 + c] - reference[mode][scale][i][c])).toBeLessThanOrEqual(2);
         }
       });
     }
+  });
+
+  it.each(SCALES)('routes %i× through the native heads and keeps packed alpha within the MRT surfaces', (scale) => {
+    const routes = { 2: [2], 3: [4], 4: [4], 8: [4, 2], 16: [4, 4] };
+    const calls: number[] = [];
+    const side = maxTileForScale(scale);
+    const source = fixture(side, side, (x, y) => [42, 110, 23, x < y ? 0 : 255]);
+    const trace: Convolve = (pixels, width, height, factor) => {
+      if (!calls.length) expect(width).toBe(side + 2 * cnnSourceHalo(scale));
+      expect(width).toBeLessThanOrEqual(SIDE);
+      expect(height).toBe(2 * width);
+      expect(height).toBeLessThanOrEqual(2 * SIDE);
+      expect(pixels.length).toBe(width * height * 4);
+      calls.push(factor);
+      return new Float32Array((width - 2 * RADIUS) * (height - 2 * RADIUS) * 3 * factor ** 2);
+    };
+    const tiles = [...upscale(source, 'art', scale, trace)];
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0].data.at(-1)).toBe(255);
+    expect(tiles[0].data.at(3 - 4 * side * scale)).toBe(0);
+    expect(calls).toEqual(routes[scale]);
+  });
+
+  it.each([2, 4] as const)('allows only bounded two-sided stroke recovery at native %i×', (scale) => {
+    const side = 2 * RADIUS + 1;
+    const pixels = new Float32Array(side * side * 4).fill(1);
+    const p = (side * RADIUS + RADIUS) * 4;
+    const residual: Convolve = () => new Float32Array(3 * scale ** 2).fill(-2);
+    pixels[p] = 0.5;
+    const dark = reconstructNative(pixels, side, side, scale, residual);
+    expect(dark[0]).toBeCloseTo(0.5 - 0.5 * 0.35);
+    expect(dark[1]).toBe(1);
+    pixels[p - 4] = pixels[p - side * 4] = 0.5;
+    const flatSide = reconstructNative(pixels, side, side, scale, residual);
+    expect(flatSide[0]).toBe(0.5);
   });
 
   for (const mode of MODES) {
@@ -154,6 +204,20 @@ describe('image-upscale', () => {
       }
     });
   }
+
+  it.each(SCALES)('keeps transparent icon coverage seam-free at %i× without hidden color bleed', (scale) => {
+    const icon = fixture(5, 3, (x, y) => (x + y < 4 ? [255, 0, 0, 255] : [0, 255, 255, 0]));
+    const full = render('art', scale, 5, icon);
+    const tiled = render('art', scale, 3, icon);
+    let max = 0, partial = false;
+    for (let i = 0; i < full.length; i += 4) {
+      for (let c = 0; c < 4; c++) max = Math.max(max, Math.abs(full[i + c] - tiled[i + c]));
+      if (full[i + 3] > 0 && full[i + 3] < 255) partial = true;
+      if (full[i + 1] || full[i + 2]) throw new Error('Transparent cyan leaked into the red foreground');
+    }
+    expect(max).toBeLessThanOrEqual(1);
+    expect(partial).toBe(true);
+  });
 
   it('encodes multi-strip lossless PNG streams bit-accurately via CompressionStream(deflate)', async () => {
     const w = 19;

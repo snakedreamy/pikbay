@@ -1,4 +1,4 @@
-import { double, RADIUS, type Convolve } from './cnn';
+import { RADIUS, reconstructNative, type Convolve } from './cnn';
 import { reduceToTriple, spatial, SPATIAL_HALO } from './spatial';
 
 export const MODES = ['art', 'photo', 'spatial', 'pixel'] as const;
@@ -17,11 +17,9 @@ export const MAX_SIDE = 32_768;
 export const MAX_PIXELS = 400_000_000;
 export const TILE = 192;
 
-/** Maximum source tile side for a given scale so every cascaded 2× pass fits inside the 404×404 WebGL2 MRT surface. */
+/** Bound both the first pass and any second pass to TILE valid input pixels per axis. */
 export function maxTileForScale(scale: Scale): number {
-  if (scale <= 4) return TILE; // 192 * 2 + 20 <= 404
-  if (scale === 8) return 96; // 96 * 4 + 16 = 400 <= 404
-  return 48; // 48 * 8 + 16 = 400 <= 404
+  return scale > 4 ? TILE / 4 : TILE;
 }
 
 /** Checked before job start and inside the worker entry point to reject malformed buffers or unsafe output sizes. */
@@ -51,12 +49,9 @@ export function rasterType(header: Uint8Array): string | undefined {
   if (tag.startsWith('RIFF') && tag.slice(8) === 'WEBP') return 'image/webp';
 }
 
-function cnnSourceHalo(scale: Scale): number {
-  if (scale === 2) return RADIUS; // 8
-  if (scale === 3) return RADIUS + RADIUS / 2 + 1; // 13 (4x + 1px Lanczos-3 support)
-  if (scale === 4) return RADIUS + RADIUS / 2; // 12
-  if (scale === 8) return RADIUS + RADIUS / 2 + RADIUS / 4; // 14
-  return RADIUS + RADIUS / 2 + RADIUS / 4 + RADIUS / 8; // 15 for 16x
+/** Lanczos needs four 4× pixels; a second CNN needs RADIUS pixels on the 4× grid. */
+export function cnnSourceHalo(scale: Scale): number {
+  return RADIUS + (scale === 3 ? 1 : scale > 4 ? RADIUS / 4 : 0);
 }
 
 function padded(src: Raster, x: number, y: number, width: number, height: number, halo: number) {
@@ -84,19 +79,14 @@ function reconstruct(
   convolve?: Convolve
 ) {
   const halo = !convolve ? SPATIAL_HALO : cnnSourceHalo(scale);
-  let curW = w + halo * 2;
-  let curH = h + halo * 2;
-  const input = padded(src, x, y, curW, curH, halo);
-  if (!convolve) return spatial(input, curW, curH, scale);
+  const width = w + halo * 2, height = h + halo * 2;
+  const input = padded(src, x, y, width, height, halo);
+  if (!convolve) return spatial(input, width, height, scale);
 
-  const passes = scale === 2 ? 1 : scale <= 4 ? 2 : scale === 8 ? 3 : 4;
-  let cur = input;
-  for (let p = 0; p < passes; p++) {
-    cur = double(cur, curW, curH, convolve);
-    curW = (curW - 2 * RADIUS) * 2;
-    curH = (curH - 2 * RADIUS) * 2;
-  }
-  return scale === 3 ? reduceToTriple(cur, w, h) : cur;
+  const first = reconstructNative(input, width, height, scale === 2 ? 2 : 4, convolve);
+  if (scale === 3) return reduceToTriple(first, w, h);
+  if (scale <= 4) return first;
+  return reconstructNative(first, 4 * w + 2 * RADIUS, 4 * h + 2 * RADIUS, scale === 8 ? 2 : 4, convolve);
 }
 
 /** Yields tile-by-tile RGBA buffers in row-major order without retaining full-frame float intermediates. */
