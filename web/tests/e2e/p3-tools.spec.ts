@@ -27,14 +27,18 @@ const ALL_TOOL_IDS = [
   'url-parser',
   'device-info',
   'rmb-uppercase',
+  'unit-convert',
+  'cert-inspector',
+  'image-studio',
+  'image-upscale',
 ] as const;
 
-test.describe('P3 Local-Only Toolbox: All 26 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
-  test('renders all 26 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
+test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
+  test('renders all 30 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
     page,
     baseURL,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
 
     const externalRequests: string[] = [];
     const unexpectedApiCalls: string[] = [];
@@ -73,7 +77,7 @@ test.describe('P3 Local-Only Toolbox: All 26 Plugin Workbenches, Bilingual i18n 
     });
 
     await page.goto('/tools', { waitUntil: 'networkidle' });
-    await expect(page.locator('.tool-card')).toHaveCount(26);
+    await expect(page.locator('.tool-card')).toHaveCount(30);
 
     // Verify favorite star toggle and "Starred only" filter (`pikbay:v1:favorite-tools`)
     const firstStar = page.locator('.tool-card__star').first();
@@ -95,6 +99,10 @@ test.describe('P3 Local-Only Toolbox: All 26 Plugin Workbenches, Bilingual i18n 
         await expect(page.locator('.cr-list .cr-item')).toHaveCount(8);
       } else if (id === 'qrcode') {
         await expect(page.locator('svg.qr-svg path')).toBeVisible();
+        await page.getByRole('button', { name: /Verify Decode|解码自检/i }).click();
+        await expect(page.getByTestId('qr-decoded-output')).toHaveText(
+          'https://pikbay.example.ts.net'
+        );
       } else if (id === 'totp') {
         await expect(page.getByTestId('totp-current-code')).toContainText(/\d{3}\s\d{3}/);
       } else if (id === 'docker-convert') {
@@ -118,15 +126,40 @@ test.describe('P3 Local-Only Toolbox: All 26 Plugin Workbenches, Bilingual i18n 
         await page.locator('#pk-rmb-reverse').fill('人民币拾万元整');
         await expect(page.locator('#pk-rmb-amount')).toHaveValue('100000.00');
         await expect(page.getByTestId('rmb-primary-uppercase')).toHaveText('壹拾万元整');
+      } else if (id === 'unit-convert') {
+        await expect(page.getByTestId('unit-convert-bench')).toBeVisible();
+        await expect(page.getByTestId('uc-cap-TiB')).toHaveText('14.5519');
+        await expect(page.getByTestId('uc-eff-mibps')).toContainText('112.06 MiB/s');
+      } else if (id === 'cert-inspector') {
+        await expect(page.getByTestId('cert-inspector-bench')).toBeVisible();
+        await expect(page.getByTestId('ci-primary-cn')).toContainText('pikbay');
+        await expect(page.getByTestId('ci-san-chip').first()).toBeVisible();
+        await expect(page.getByTestId('ci-sha256-fp')).toContainText(
+          /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/
+        );
+      } else if (id === 'image-studio') {
+        await expect(page.getByTestId('image-studio-bench')).toBeVisible();
+        await expect(page.getByTestId('image-privacy-panel')).toContainText(/31\.2304/);
+        await expect(page.getByTestId('image-output-stats')).toBeVisible({ timeout: 15_000 });
+      } else if (id === 'image-upscale') {
+        const sampleBtn = page.locator('button.sample');
+        await expect(sampleBtn).toBeVisible({ timeout: 10_000 });
+        await sampleBtn.click();
+        await expect(page.getByRole('slider')).toBeVisible({ timeout: 20_000 });
+        await expect(
+          page.getByRole('button', { name: /Download|下载图片/i })
+        ).toBeVisible({ timeout: 20_000 });
       }
     }
 
-    // Switch locales on the RMB Uppercase Converter workbench and confirm reactive translation updates without missing keys
+    // Switch locales on the Image Super-Resolution Upscaler workbench and confirm reactive translation updates without missing keys
     const localeSelect = page.locator('select[name="ui-locale"]');
     await localeSelect.selectOption('zh-CN');
-    await expect(page.locator('.wb-shell__head h2')).toHaveText('人民币大写转换');
+    await expect(page.locator('.wb-shell__head h2')).toHaveText('图片超分放大');
     await localeSelect.selectOption('en');
-    await expect(page.locator('.wb-shell__head h2')).toHaveText('RMB Uppercase Converter');
+    await expect(page.locator('.wb-shell__head h2')).toHaveText(
+      'Image Super-Resolution Upscaler'
+    );
 
     // Verify no tool inputs or outputs were written to `localStorage` (only allowlisted keys are permitted)
     const storageKeys = await page.evaluate(() => Object.keys(window.localStorage));

@@ -50,7 +50,7 @@
     </td>
     <td align="center" width="33%">
       <img alt="pikbay Local IT Toolbox" src="docs/images/preview-tools-dark.png" width="310"><br/>
-      <sub><strong>Local IT Toolbox (<code>/tools</code>)</strong> — 26 lazy-loaded, 100% in-browser utilities with zero network calls</sub>
+      <sub><strong>Local IT Toolbox (<code>/tools</code>)</strong> — 30 lazy-loaded, 100% in-browser utilities with zero network calls</sub>
     </td>
   </tr>
 </table>
@@ -58,14 +58,14 @@
 
 <!-- markdownlint-enable first-line-h1 no-inline-html -->
 
-**pikbay** consolidates a homelab **service startpage**, an end-to-end **network speedtest**, a **26-tool local-only developer & sysadmin toolbox**, and a **zero-storage encrypted peer-to-peer drop** into one self-contained Rust executable (`#![forbid(unsafe_code)]`) with all frontend assets embedded at compile time. It runs without a database, makes zero external network requests, and never writes state to disk—making it equally suited for Raspberry Pi / ARM SBCs, NAS boxes, bare-metal Linux hosts, and `--read-only` `FROM scratch` containers.
+**pikbay** consolidates a homelab **service startpage**, an end-to-end **network speedtest**, a **30-tool local-only developer & sysadmin toolbox**, and a **zero-storage encrypted peer-to-peer drop** into one self-contained Rust executable (`#![forbid(unsafe_code)]`) with all frontend assets embedded at compile time. It runs without a database, makes zero external network requests, and never writes state to disk—making it equally suited for Raspberry Pi / ARM SBCs, NAS boxes, bare-metal Linux hosts, and `--read-only` `FROM scratch` containers.
 
 - [Why pikbay?](#why-pikbay)
 - [Features](#features)
   - [Startpage & Hardware Status Strip (`/`)](#startpage--hardware-status-strip-)
   - [Streaming Network Speedtest (`/speedtest`)](#streaming-network-speedtest-speedtest)
   - [Peer-to-Peer Encrypted Drop (`/drop`)](#peer-to-peer-encrypted-drop-drop)
-  - [100% In-Browser IT Toolbox (`/tools`, 26 Tools)](#100-in-browser-it-toolbox-tools-26-tools)
+  - [100% In-Browser IT Toolbox (`/tools`, 30 Tools)](#100-in-browser-it-toolbox-tools-30-tools)
 - [Getting Started](#getting-started)
   - [Option 1: Prebuilt Binary + `systemd` (Recommended for Bare Metal / SBCs)](#option-1-prebuilt-binary--systemd-recommended-for-bare-metal--sbcs)
   - [Option 2: Multi-Arch Container (`ghcr.io` / Docker / Podman)](#option-2-multi-arch-container-ghcrio--docker--podman)
@@ -107,26 +107,26 @@ When managing a personal server, homelab, or Tailscale tailnet, bookmarks, inter
 
 - **End-to-End Parallel Throughput**: Sequential RTT probes (cold-start sample discarded; median latency + consecutive jitter) followed by parallel adaptive-chunk download and upload streams (2-second warmup, automatically budgeted within `per_ip_requests_per_minute`). Upload throughput is measured from server-confirmed byte counts (`POST /api/speed/up` starting at `128 KiB`), preventing false readings caused by local socket/proxy buffering on port-forwarded links.
 - **Dual-Channel Live Oscilloscope**: Plots `100ms` `RX` and `TX` `<polyline>` traces using a short `~300ms` sliding instantaneous window and dynamic scale ticks, capturing TCP slow-start ramps while smoothing single-tick socket burst aliasing.
-- **Browser-Local History & Server Quotas**: Stores up to 50 recent runs strictly in your browser's `localStorage` (`pikbay:v1:speedtest-history`). On the server, upload chunks are counted and discarded in memory, protected by per-IP token buckets, concurrency semaphores, and local-timezone daily traffic quotas (`daily_quota_gb`) with automatic abort refunds.
+- **Browser-Local History & Server Quotas**: Stores up to 200 recent runs strictly in your browser's `localStorage` (`pikbay:v1:speedtest-history`). On the server, upload chunks are counted and discarded in memory, protected by per-IP token buckets, concurrency semaphores, and local-timezone daily traffic quotas (`daily_quota_gb`) with automatic abort refunds.
 
 ### Peer-to-Peer Encrypted Drop (`/drop`)
 
 - **One-Time 6-Digit Pairing & Single-Attempt Burn**: Open `/drop` on two devices simultaneously to transfer text snippets, `Ctrl+V` clipboard screenshots, or arbitrary files without accounts or persistent server buffers. Each 6-digit code (`code_ttl_seconds = 180`) allows **strictly one** join attempt—wrong codes, MAC mismatches, or mid-transfer disconnects immediately destroy the room.
 - **Ephemeral X25519 + PIN-Bound 256-Bit AEAD**: Both browsers generate ephemeral X25519 key pairs and derive session keys via `HKDF-SHA256` bound to both random salts and the 6-digit PIN. Metadata (filename, MIME, byte length) is encrypted and sent **only after** mutual Key Confirmation MACs succeed; payloads stream in `64 KiB` **ChaCha20-Poly1305** chunks with monotonic sequence numbers and an authenticated EOF frame (works identically on HTTPS and plain-HTTP LAN IPs).
-- **WebRTC Direct + Automatic Zero-Storage Ciphertext Relay Fallback**: Negotiates a direct LAN `RTCDataChannel` (`iceServers: []`, zero external STUN/TURN calls) so bytes bypass the server completely. When Wi-Fi AP isolation, container NAT, or cross-subnet routing blocks P2P after 3 seconds, `/drop` seamlessly streams the exact same AEAD ciphertext chunks through `/api/drop/ws` with bounded backpressure (`max_relay_mb = 256`) and zero server storage.
+- **WebRTC Direct + Automatic Zero-Storage Ciphertext Relay Fallback**: Negotiates a direct LAN `RTCDataChannel` (`iceServers: []`, zero external STUN/TURN calls) so bytes bypass the server completely. When Wi-Fi AP isolation, container NAT, or cross-subnet routing blocks P2P after 3 seconds, `/drop` seamlessly streams the exact same AEAD ciphertext chunks through `/api/drop/ws` with bounded backpressure (`max_relay_mb = 1024`) and zero server storage.
 
-### 100% In-Browser IT Toolbox (`/tools`, 26 Tools)
+### 100% In-Browser IT Toolbox (`/tools`, 30 Tools)
 
-Includes **26 lazy-chunked developer & sysadmin utilities** (architected for 100+ tools via auto-discovered `catalog/<tool-id>/` plugins), with pure-TypeScript fallbacks so digests, TOTP, and AEAD encryption work even on plain-HTTP private LAN IPs:
+Includes **30 lazy-chunked developer & sysadmin utilities** (architected for 100+ tools via auto-discovered `catalog/<tool-id>/` plugins), with pure-TypeScript fallbacks so digests, TOTP, and AEAD encryption work even on plain-HTTP private LAN IPs:
 
 | Category | Built-in Tools |
 |---|---|
-| **Encoding, Math & Formats** | `Base64 Codec` (Standard / URL-Safe + binary file import/export), `URL Codec`, `JSON Formatter & Validator` (lossless 64-bit integers + exact line/column error locator), `YAML · JSON · TOML Converter` (three-way config converter & line/col validator), `Timestamp Converter` (`Auto / s / ms`, local DST & ISO 8601), `Radix Converter` (`BigInt` base 2–36), `RMB Uppercase Converter` (two-way PBOC Chinese financial uppercase & numeric converter with voucher digit alignment), `Color Space Converter` (`HEX / RGB / HSL / OKLCH`) |
-| **Crypto & Tokens** | `Hash Digest` (`SHA-1 / SHA-256 / SHA-384 / SHA-512` & `MD5`), `HMAC Generator`, `Bcrypt Hash & Verifier` (Web Worker cost-adjustable `$2b$` + `.htpasswd` & Caddy `basic_auth`), `Offline Text Encryption` (`PBKDF2-SHA256` + `AES-256-GCM` `PKB1` armor), `UUID v4 / v7 Generator`, `Password & Token Generator` (rejection-sampled CSPRNG + Shannon entropy), `JWT Offline Inspector`, `TOTP Generator` (RFC 6238 Base32 & `otpauth://` with Previous / Current / Next windows) |
+| **Encoding, Math & Formats** | `Base64 Codec` (Standard / URL-Safe + binary file import/export), `URL Codec`, `JSON Formatter & Validator` (lossless 64-bit integers + exact line/column error locator), `YAML · JSON · TOML Converter` (three-way config converter & line/col validator), `Timestamp Converter` (`Auto / s / ms`, local DST & ISO 8601), `Radix Converter` (`BigInt` base 2–36), `RMB Uppercase Converter` (two-way PBOC Chinese financial uppercase & numeric converter with voucher digit alignment), `Storage & Bandwidth Calculator` (SI `GB/TB` ↔ IEC `GiB/TiB` & protocol-aware link transfer ETA), `Color Space Converter` (`HEX / RGB / HSL / OKLCH`) |
+| **Crypto & Tokens** | `Hash Digest` (`SHA-1 / SHA-256 / SHA-384 / SHA-512` & `MD5`), `HMAC Generator`, `Bcrypt Hash & Verifier` (Web Worker cost-adjustable `$2b$` + `.htpasswd` & Caddy `basic_auth`), `Offline Text Encryption` (`PBKDF2-SHA256` + `AES-256-GCM` `PKB1` armor), `X.509 Certificate & CSR Inspector` (offline ASN.1 DER parser for cert chains & PKCS#10 CSRs with SANs, expiry countdown & SHA-256 fingerprints), `UUID v4 / v7 Generator`, `Password & Token Generator` (rejection-sampled CSPRNG + Shannon entropy), `JWT Offline Inspector`, `TOTP Generator` (RFC 6238 Base32 & `otpauth://` with Previous / Current / Next windows) |
 | **Text, Diff & Web** | `Text & File Diff` (dual file drop, NUL-byte binary SHA-256 check, Split/Unified views, collapsible context & trailing-space toggle), `Regex Tester` (capture table + Web Worker 800ms ReDoS timeout), `Text Stats & Case Converter` (graphemes, code points, UTF-8/UTF-16 sizes, CJK & words, `LF/CRLF` detection, reading time, token frequency & 9 naming styles), `URL Parser & Builder` (interactive Query parameter table & live URL reconstruction), `Device & Browser Inspector` (physical pixels, live `Hz` refresh rate, Client Hints, WebGL/WebGPU renderer, 1080p60 hardware codec matrix & Markdown/JSON report) |
-| **Network & Ops** | `IPv4 / IPv6 Subnet Calculator` (`BigInt` CIDR math, RFC 3021 `/31` & RFC 5952 compression), `Chmod Calculator` (POSIX `rwx` + `SUID / SGID / Sticky` matrix ↔ octal/symbolic/CLI), `Docker / Quadlet Converter` (`docker/podman run` → `compose.yaml` & Podman `.container` Quadlet), `Cron Parser` (5/6-field Vixie Cron + next 8 local runs), `QR Code Generator` (`SVG` & `PNG` export) |
+| **Network, Ops & Graphics** | `IPv4 / IPv6 Subnet Calculator` (`BigInt` CIDR math, RFC 3021 `/31` & RFC 5952 compression), `Chmod Calculator` (POSIX `rwx` + `SUID / SGID / Sticky` matrix ↔ octal/symbolic/CLI), `Docker / Quadlet Converter` (`docker/podman run` → `compose.yaml` & Podman `.container` Quadlet), `Cron Parser` (5/6-field Vixie Cron + next 8 local runs), `QR Code Generator & Scanner` (`SVG` / `PNG` export + offline drag-drop / `Ctrl+V` screenshot Reed-Solomon QR decoder), `Image Compressor & Privacy Scrubber` (`WebP / AVIF / JPEG / PNG` encoder, lossless GPS/EXIF stripper, drag-to-redact mosaic/blur & CAS document sharpening), `Image Super-Resolution Upscaler` (first-party dual-domain CNN + directional spatial SR + pixel-art `2×/3×/4×` tiled `WebGL2` / Worker upscaler with split comparison curtain) |
 
-Press `/` or `⌘K` (`Ctrl+K`) anywhere to open the global command palette and search bookmarks, hosts, workspaces, and all 26 tools across **English** and **Simplified Chinese (`简体中文`)**.
+Press `/` or `⌘K` (`Ctrl+K`) anywhere to open the global command palette and search bookmarks, hosts, workspaces, and all 30 tools across **English** and **Simplified Chinese (`简体中文`)**.
 
 ---
 
@@ -289,7 +289,7 @@ pikbay.example.com {
 }
 ```
 
-For **Nginx**, forward `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `Origin`, set `client_max_body_size 64m;` (matching `speedtest.max_upload_mb`), configure `proxy_buffering off; proxy_request_buffering off; gzip off;` on `location /api/speed/`, and enable WebSocket upgrade headers (`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`) on `location = /api/drop/ws`.
+For **Nginx**, forward `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `Origin`, set `client_max_body_size 256m;` (matching `speedtest.max_upload_mb`), configure `proxy_buffering off; proxy_request_buffering off; gzip off;` on `location /api/speed/`, and enable WebSocket upgrade headers (`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`) on `location = /api/drop/ws`.
 
 ---
 
@@ -345,14 +345,14 @@ npm run e2e
 ## FAQ
 
 **1. Why does the speedtest return `429 Too Many Requests` or `413 Payload Too Large`?**
-- `429` means a per-IP rate limit (`per_ip_requests_per_minute = 600`), concurrency cap, or daily quota (`daily_quota_gb = 200`, `0` = unlimited) was reached. Behind a reverse proxy, ensure `server.trusted_proxies` includes the proxy's IP/CIDR so all users do not share a single rate-limit bucket.
+- `429` means a per-IP rate limit (`per_ip_requests_per_minute = 600`), concurrency cap, or daily quota (`daily_quota_gb = 500`, `0` = unlimited) was reached. Behind a reverse proxy, ensure `server.trusted_proxies` includes the proxy's IP/CIDR so all users do not share a single rate-limit bucket.
 - `413` during upload usually comes from an upstream reverse proxy body limit (e.g., Nginx's default `client_max_body_size 1m`).
 
 **2. Why does a bookmark show a 2-letter monogram instead of my file in `icons/`?**
 - Verify `icon` contains only the filename (e.g., `"jellyfin.svg"`—ASCII alphanumeric, `.`, `_`, `-`, with extension `.svg`, `.png`, `.webp`, or `.ico`; subdirectories and symlinks are rejected) and that the service user has read permissions on the file.
 
 **3. Why did `/drop` switch from `WebRTC P2P Direct` to `Zero-Storage WS Relay`?**
-- When Wi-Fi AP client isolation, symmetric NAT, container bridge networking, or cross-VLAN firewall rules prevent direct browser-to-browser UDP/TCP connectivity within 3 seconds, `/drop` automatically streams the exact same X25519 + ChaCha20-Poly1305 AEAD ciphertext chunks through `/api/drop/ws` (up to `drop.max_relay_mb`, default `256 MiB`). Passive relays never see plaintext, filenames, or keys, and `pikbay` retains zero bytes in memory once chunks pass through.
+- When Wi-Fi AP client isolation, symmetric NAT, container bridge networking, or cross-VLAN firewall rules prevent direct browser-to-browser UDP/TCP connectivity within 3 seconds, `/drop` automatically streams the exact same X25519 + ChaCha20-Poly1305 AEAD ciphertext chunks through `/api/drop/ws` (up to `drop.max_relay_mb`, default `1024 MiB`). Passive relays never see plaintext, filenames, or keys, and `pikbay` retains zero bytes in memory once chunks pass through.
 
 **4. Why do sessions sign out after restarting `pikbay`, while speedtest history persists?**
 - To guarantee zero disk writes, `pikbay` generates a fresh 256-bit CSPRNG HMAC signing key in RAM on every startup. Speedtest history lives exclusively in your browser's `localStorage`.

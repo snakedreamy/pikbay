@@ -5,6 +5,7 @@ export interface RegexWorkerRequest {
   pattern: string;
   flags: string;
   text: string;
+  maxMatches?: number;
 }
 
 export interface RegexWorkerResponse {
@@ -13,8 +14,8 @@ export interface RegexWorkerResponse {
 }
 
 self.onmessage = (ev: MessageEvent<RegexWorkerRequest>) => {
-  const { id, pattern, flags, text } = ev.data;
-  const result = executeRegexMatches(pattern, flags, text);
+  const { id, pattern, flags, text, maxMatches } = ev.data;
+  const result = executeRegexMatches(pattern, flags, text, maxMatches);
   const reply: RegexWorkerResponse = { id, result };
   self.postMessage(reply);
 };

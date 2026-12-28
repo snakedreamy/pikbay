@@ -45,9 +45,9 @@ export interface InspectedDiffFile {
   text: string;
 }
 
-const MAX_MYERS_MATRIX_SPAN = 2400;
-const MAX_BOUNDED_MYERS_SPAN = 20000;
-const MAX_MYERS_EDIT_DISTANCE = 800;
+const MAX_MYERS_MATRIX_SPAN = 4000;
+const MAX_BOUNDED_MYERS_SPAN = 50000;
+const MAX_MYERS_EDIT_DISTANCE = 1600;
 
 interface AnchorPair {
   aIdx: number;
@@ -501,7 +501,7 @@ export function buildSplitDisplayRows(
   );
 }
 
-export function containsNulByte(bytes: Uint8Array, maxScanBytes = 8 * 1024 * 1024): boolean {
+export function containsNulByte(bytes: Uint8Array, maxScanBytes = 32 * 1024 * 1024): boolean {
   const end = Math.min(bytes.length, maxScanBytes);
   for (let i = 0; i < end; i += 1) {
     if (bytes[i] === 0) return true;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../../../lib/i18n/index.svelte';
-  import { Badge, Field, Input, TextArea } from '../../../../ui';
+  import { Badge, Button, Field, Input, TextArea } from '../../../../ui';
   import {
     executeRegexMatches,
     segmentTextByMatches,
@@ -10,7 +10,9 @@
 
   const NS = 'tool:regex';
   const TIMEOUT_MS = 800;
-  const MAX_MATCHES = 500;
+  const MAX_MATCHES = 5000;
+  const MAX_HIGHLIGHT_SPANS = 1000;
+  const TABLE_PAGE_SIZE = 200;
   const FLAG_LIST = ['g', 'i', 'm', 's', 'u'] as const;
 
   let pattern = $state('(?<proto>https?)://(?<host>[\\w.-]+)(?::(?<port>\\d+))?');
@@ -34,6 +36,7 @@
     truncated: false,
   });
   let timedOut = $state(false);
+  let visibleTableLimit = $state(TABLE_PAGE_SIZE);
 
   let workerRef: Worker | null = null;
   let seq = 0;
@@ -59,6 +62,7 @@
     const txt = sample;
 
     timedOut = false;
+    visibleTableLimit = TABLE_PAGE_SIZE;
 
     if (!p) {
       execState = { ok: true, matches: [], elapsedMs: 0, truncated: false };
@@ -89,7 +93,7 @@
     };
 
     w.onmessage = onMessage;
-    w.postMessage({ id: reqId, pattern: p, flags: f, text: txt });
+    w.postMessage({ id: reqId, pattern: p, flags: f, text: txt, maxMatches: MAX_MATCHES });
 
     return () => {
       window.clearTimeout(timer);
@@ -103,7 +107,13 @@
   });
 
   const segments = $derived(
-    execState.ok && !timedOut ? segmentTextByMatches(sample, execState.matches) : []
+    execState.ok && !timedOut
+      ? segmentTextByMatches(sample, execState.matches.slice(0, MAX_HIGHLIGHT_SPANS))
+      : []
+  );
+
+  const displayedMatches = $derived(
+    execState.ok ? execState.matches.slice(0, visibleTableLimit) : []
   );
 
   function toggleFlag(flag: string) {
@@ -196,7 +206,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each execState.matches as item, idx (idx)}
+              {#each displayedMatches as item, idx (idx)}
                 <tr>
                   <td class="rx-muted">{idx + 1}</td>
                   <td class="rx-muted">[{item.index}..{item.index + item.length}]</td>
@@ -231,6 +241,17 @@
             </tbody>
           </table>
         </div>
+        {#if execState.matches.length > visibleTableLimit}
+          <div class="rx-more">
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={() => (visibleTableLimit = Math.min(execState.ok ? execState.matches.length : TABLE_PAGE_SIZE, visibleTableLimit + TABLE_PAGE_SIZE))}
+            >
+              {t('showMoreMatches', { shown: displayedMatches.length, total: execState.matches.length }, NS)}
+            </Button>
+          </div>
+        {/if}
       </div>
     {/if}
   {/if}
@@ -387,5 +408,11 @@
 
   .rx-chip__k {
     color: var(--amber);
+  }
+
+  .rx-more {
+    display: flex;
+    justify-content: center;
+    padding-top: 0.25rem;
   }
 </style>

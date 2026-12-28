@@ -1,6 +1,6 @@
 {
   "title": "Link Speed Oscilloscope",
-  "subtitle": "Adaptive 128 KiB–256 MiB chunks · Server-acknowledged throughput · Zero disk writes",
+  "subtitle": "Adaptive 128 KiB–512 MiB chunks · Server-acknowledged throughput · Zero disk writes",
   "metricDown": "Download",
   "metricUp": "Upload",
   "metricPing": "Median Ping",
@@ -17,7 +17,7 @@
   "rateLimitedBanner": "Rate, concurrency, or daily quota limit reached (429). Test stopped without retrying.",
   "networkErrorBanner": "Speedtest interrupted: {{reason}}",
   "historyTitle": "Browser-Local History",
-  "historySubtitle": "Stored strictly in this browser's localStorage (max 50 runs). Never sent to server.",
+  "historySubtitle": "Stored strictly in this browser's localStorage (max 200 runs). Never sent to server.",
   "clearHistory": "Clear History",
   "colTime": "Timestamp",
   "colDown": "↓ Download",

@@ -152,8 +152,8 @@ export async function runSpeedtestSession(
   // Cap per-phase HTTP requests strictly within the 1-minute token bucket so fast links / small chunk caps never self-trigger 429
   const perPhaseRequestCap =
     rpmBudget !== null ? Math.max(1, Math.floor((rpmBudget - pingCount - 2) / 2)) : Infinity;
-  const maxDownBytes = Math.max(MIB, Math.floor((opts.maxDownloadMb ?? 256) * MIB));
-  const maxUpBytes = Math.max(64 * KIB, Math.floor((opts.maxUploadMb ?? 64) * MIB));
+  const maxDownBytes = Math.max(MIB, Math.floor((opts.maxDownloadMb ?? 512) * MIB));
+  const maxUpBytes = Math.max(64 * KIB, Math.floor((opts.maxUploadMb ?? 256) * MIB));
   const durationMs = opts.phaseDurationMs ?? 10_000;
   const warmupMs = opts.warmupMs ?? 2_000;
   const sampleMs = opts.sampleIntervalMs ?? 100;

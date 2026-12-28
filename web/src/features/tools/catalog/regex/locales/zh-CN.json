@@ -16,5 +16,6 @@
   "colIndex": "#",
   "colRange": "位置",
   "colMatch": "完整匹配",
-  "colGroups": "捕获组"
+  "colGroups": "捕获组",
+  "showMoreMatches": "加载更多明细（已展示 {{shown}} / {{total}} 条）"
 }

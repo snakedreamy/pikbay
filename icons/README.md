@@ -16,5 +16,5 @@ icon_text = "JF"          # Optional 1-3 character monogram fallback when `icon`
 
 1. **Zero External Requests**: Every icon is served same-origin from `/icons/<file>`. `pikbay` never fetches remote favicons or contacts third-party CDNs.
 2. **Sandboxed SVG Delivery**: `.svg` responses include `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox` and are rendered strictly via `<img>`, blocking script execution and external fetches.
-3. **Strict File Validation**: Filenames allow only ASCII letters, digits, `.`, `_`, and `-`. Subdirectories, hidden dot-files, and symlinks (`O_NOFOLLOW`) are rejected, and each file is capped at `512 KiB`.
+3. **Strict File Validation**: Filenames allow only ASCII letters, digits, `.`, `_`, and `-`. Subdirectories, hidden dot-files, and symlinks (`O_NOFOLLOW`) are rejected, and each file is capped at `4 MiB`.
 4. **Graceful Monogram Fallback**: When `icon` is omitted or the icon file is not yet present, the UI automatically renders an engraved monogram badge (`icon_text` if configured, or initials derived from `name`).

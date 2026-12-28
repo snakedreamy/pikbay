@@ -12,6 +12,7 @@
     loading?: boolean;
     disabled?: boolean;
     fullWidth?: boolean;
+    title?: string;
     onclick?: (e: MouseEvent) => void;
     children: Snippet;
   }
@@ -25,6 +26,7 @@
     loading = false,
     disabled = false,
     fullWidth = false,
+    title,
     onclick,
     children,
   }: Props = $props();
@@ -37,6 +39,7 @@
   class="pk-key pk-key--{variant} pk-key--{size}"
   class:pk-key--full={fullWidth}
   disabled={isDisabled}
+  {title}
   aria-busy={loading ? 'true' : undefined}
   {onclick}
 >

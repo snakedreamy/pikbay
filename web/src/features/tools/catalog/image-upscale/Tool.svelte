@@ -1,0 +1,376 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { formatBytes, t, type InterpolationParams } from '../../../../lib/i18n/index.svelte';
+  import { Button, Icon, Segmented, Select } from '../../../../ui';
+  import Compare from './Compare.svelte';
+  import { fits, rasterType, MAX_BYTES, MODES, SCALES, type Mode, type Scale } from './logic';
+  import { sampleImage } from './sample';
+  import type { Reply, Request } from './worker';
+
+  const tr = (key: string, params?: InterpolationParams) => t(key, params, 'tool:image-upscale');
+  const engines = $derived(MODES.map(value => ({ value, label: tr(value) })));
+  const scales = SCALES.map(n => ({ value: String(n), label: `${n}×` }));
+  const formats = $derived(['png', 'webp', 'jpeg'].map(value => ({ value, label: tr(value) })));
+  const views = $derived([{ value: 'fit', label: tr('fit') }, { value: 'native', label: '1:1' }]);
+
+  let mode = $state<Mode>('art');
+  let scale = $state<Scale>(2);
+  let format = $state('png');
+  let view = $state('fit');
+  let input: HTMLInputElement;
+  let sample = $state<Blob>();
+  let source = $state.raw<HTMLCanvasElement | null>(null);
+  let output = $state.raw<HTMLCanvasElement | null>(null);
+  let fileName = $state('');
+  let width = $state(0), height = $state(0);
+  let exportFile = $state<Blob>();
+  let stage = $state<'read' | 'run' | 'encode' | 'idle'>('idle');
+  let progress = $state(0);
+  let backend = $state('');
+  let elapsed = $state(0);
+  let error = $state('');
+  let dragging = $state(false);
+  let generation = 0;
+  let worker: Worker | undefined;
+  let pending: HTMLCanvasElement | undefined;
+  const target = $derived(`${width * scale} × ${height * scale}`);
+  const over = $derived(width > 0 && !fits(width, height, scale));
+  const busy = $derived(stage !== 'idle');
+
+  onMount(() => {
+    sampleImage().then(blob => sample = blob).catch(() => error = 'sampleError');
+  });
+  onDestroy(reset);
+
+  function thumbnail(node: HTMLImageElement, blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    node.src = url;
+    return { destroy: () => URL.revokeObjectURL(url) };
+  }
+
+  function cancel() {
+    generation++;
+    if (worker) {
+      worker.onmessage = worker.onerror = null;
+      worker.postMessage('cancel');
+      worker = undefined;
+    }
+    if (pending) pending.width = 0;
+    pending = undefined;
+    if (output) output.width = 0;
+    output = null;
+    exportFile = undefined;
+    progress = elapsed = 0;
+    backend = error = '';
+    stage = 'idle';
+  }
+
+  function reset() {
+    cancel();
+    if (source) source.width = 0;
+    source = null;
+    width = height = 0;
+    fileName = '';
+    view = 'fit';
+  }
+
+  function drawing(w: number, h: number) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx || ctx.isContextLost()) throw new Error('Canvas allocation failed');
+    return ctx;
+  }
+
+  async function load(blob: Blob, name: string) {
+    reset();
+    if (blob.size > MAX_BYTES) {
+      error = 'fileLimit';
+      return;
+    }
+    const id = generation;
+    stage = 'read';
+    let url: string | undefined;
+    try {
+      const type = rasterType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
+      if (generation !== id) return;
+      if (!type) throw new Error('Unsupported raster');
+      const img = new Image();
+      url = URL.createObjectURL(blob.slice(0, blob.size, type));
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = reject;
+        img.src = url!;
+      });
+      if (generation !== id) return;
+      width = img.naturalWidth;
+      height = img.naturalHeight;
+      if (!width || !height) throw new Error('Invalid raster');
+      if (!fits(width, height, 2)) return;
+      const ctx = drawing(width, height);
+      ctx.drawImage(img, 0, 0);
+      fileName = name;
+      source = ctx.canvas;
+      void run();
+    } catch {
+      if (generation === id) error = 'invalid';
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      if (generation === id) stage = 'idle';
+    }
+  }
+
+  function pick(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
+    const file = el.files?.[0];
+    if (file) void load(file, file.name);
+    el.value = '';
+  }
+
+  function paste(e: ClipboardEvent) {
+    const file = Array.from(e.clipboardData?.files ?? []).find(f => f.type.startsWith('image/'));
+    if (!file || e.defaultPrevented) return;
+    e.preventDefault();
+    void load(file, file.name || 'clipboard.png');
+  }
+
+  function drop(e: DragEvent) {
+    e.preventDefault();
+    dragging = false;
+    const file = e.dataTransfer?.files[0];
+    if (file) void load(file, file.name);
+  }
+
+  async function run() {
+    if (!source) return;
+    cancel();
+    if (over) return;
+    const id = generation;
+    stage = 'run';
+    const fail = () => {
+      if (id !== generation) return;
+      cancel();
+      error = 'failed';
+    };
+    try {
+      const weights = mode === 'art' || mode === 'photo' ? (await import('./weights')).weights[mode] : undefined;
+      if (id !== generation) return;
+      const ctx = drawing(width * scale, height * scale);
+      pending = ctx.canvas;
+      const data = source.getContext('2d')!.getImageData(0, 0, width, height).data;
+      const task = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      worker = task;
+      let written = 0;
+      task.onerror = fail;
+      task.onmessage = ({ data: msg }: MessageEvent<Reply>) => {
+        if (id !== generation) return;
+        if (msg.type === 'error') return fail();
+        if (msg.type === 'done') {
+          worker = pending = undefined;
+          elapsed = msg.ms;
+          output = ctx.canvas;
+          void encode();
+          return;
+        }
+        try {
+          const { x, y, data, width: w, height: h } = msg.tile;
+          ctx.putImageData(new ImageData(data, w, h), x, y);
+          if (ctx.isContextLost()) throw new Error('Canvas unavailable');
+          written += w * h;
+          progress = Math.floor(100 * written / (ctx.canvas.width * ctx.canvas.height));
+          backend = msg.gpu ? 'WebGL2 GPU' : 'Worker CPU';
+          task.postMessage('next');
+        } catch { fail(); }
+      };
+      task.postMessage({ src: { width, height, data }, mode, scale, weights } satisfies Request, [data.buffer]);
+    } catch { fail(); }
+  }
+
+  async function encode() {
+    if (!output) return;
+    const id = ++generation;
+    stage = 'encode';
+    exportFile = undefined;
+    error = '';
+    let matte: HTMLCanvasElement | undefined;
+    try {
+      if (format === 'jpeg') {
+        const ctx = drawing(output.width, output.height);
+        matte = ctx.canvas;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, matte.width, matte.height);
+        ctx.drawImage(output, 0, 0);
+      }
+      const canvas = matte ?? output;
+      const type = `image/${format}`;
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.95));
+      if (generation !== id) return;
+      if (!blob || blob.type !== type) throw new Error('Encoder unavailable');
+      exportFile = blob;
+    } catch {
+      if (generation === id) error = 'exportError';
+    } finally {
+      if (matte) matte.width = 0;
+      if (generation === id) stage = 'idle';
+    }
+  }
+
+  function download() {
+    if (!exportFile) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(exportFile);
+    link.download = `${fileName.replace(/\.[^.]+$/, '')}-${mode}-${scale}x.${format === 'jpeg' ? 'jpg' : format}`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+</script>
+
+<svelte:window onpaste={paste} />
+
+<div class="bench" role="group" aria-label={tr('name')} class:dragging
+  ondragover={(e) => { e.preventDefault(); dragging = true; }}
+  ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging = false; }}
+  ondrop={drop}>
+  <input hidden bind:this={input} type="file" accept="image/png,image/jpeg,image/webp" onchange={pick} />
+  <div class="controls">
+    <div class="engine">
+      <Segmented value={mode} options={engines} ariaLabel={tr('engine')} onchange={v => { mode = v as Mode; void run(); }} />
+    </div>
+    <div class="settings">
+      <Segmented value={String(scale)} options={scales} ariaLabel={tr('scale')} onchange={v => { scale = Number(v) as Scale; void run(); }} />
+      <Select inline value={format} options={formats} ariaLabel={tr('format')} disabled={stage === 'encode'}
+        onchange={v => { format = v; void encode(); }} />
+    </div>
+  </div>
+
+  {#if source}
+    <div class="filebar">
+      <span class="name" title={fileName}><Icon name="image" size="sm" /><span>{fileName}</span></span>
+      <span class="dimensions mono">{width} × {height} → {target} px</span>
+      <Segmented size="sm" bind:value={view} options={views} ariaLabel={tr('zoom')} />
+    </div>
+  {/if}
+
+  <div class="screen" class:loaded={source !== null}>
+    {#if source}
+      <Compare {source} result={output} native={view === 'native'} {scale} pixel={mode === 'pixel'} />
+    {:else}
+      <div class="empty">
+        <div class="drop">
+          <Button variant="primary" icon="upload" size="lg" onclick={() => input.click()}>{tr('choose')}</Button>
+          <p>{tr('hint')}</p>
+          <span class="mono">PNG · WebP · JPEG / 128 MiB</span>
+        </div>
+        {#if sample}
+          <button class="sample" onclick={() => sample && load(sample, 'alpine.jpg')}>
+            <img use:thumbnail={sample} alt="" width="200" height="120" />
+            <span><Icon name="play" size="xs" />{tr('sample')}</span>
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#if dragging}<div class="cover">{tr('drop')}</div>{/if}
+  </div>
+
+  {#if error || over}
+    <p class="fault" role="alert">{over
+      ? tr(fits(width, height, 2) ? 'smallerScale' : 'smallerFile', { width, height, scale, target })
+      : tr(error)}</p>
+  {/if}
+
+  {#if source || busy}
+    <div class="footer">
+      {#if source}
+        <div class="actions">
+          <Button size="sm" icon="refresh-cw" onclick={() => input.click()}>{tr('replace')}</Button>
+          <Button size="sm" icon="trash-2" variant="ghost" onclick={reset}>{tr('clear')}</Button>
+        </div>
+      {/if}
+      <div class="readout" role="status">
+        {#if busy || output}<span class="lamp" data-color={busy ? 'amber' : 'mint'}></span>{/if}
+        {#if backend}<span class="mono">{backend}</span>{/if}
+        {#if stage === 'run'}<span>{tr('processing', { progress })}</span>
+        {:else if stage === 'read'}<span>{tr('reading')}</span>
+        {:else if stage === 'encode'}<span>{tr('encoding')}</span>
+        {:else if output}<span class="mono">{elapsed} ms</span>{/if}
+        {#if exportFile}<span class="mono">{formatBytes(exportFile.size)}</span>{/if}
+      </div>
+      {#if busy}
+        <Button icon="square" onclick={stage === 'read' ? reset : cancel}>{tr('cancel')}</Button>
+      {:else if exportFile}
+        <Button variant="primary" icon="download" onclick={download}>{tr('download')}</Button>
+      {:else if source && !over}
+        <Button variant="primary" icon="sparkles" onclick={run}>{tr('start')}</Button>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .controls, .settings, .footer, .actions, .filebar, .name, .readout {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .controls, .footer { justify-content: space-between; }
+  .name { flex: 1; min-width: 5rem; flex-wrap: nowrap; gap: 0.5rem; font-size: var(--text-base); }
+  .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dimensions, .readout { font-size: var(--text-xs); color: var(--ink-2); }
+  .readout { margin-left: auto; gap: 0.625rem; }
+  .screen { min-height: 17rem; display: grid; place-items: center; }
+  .screen.loaded { height: clamp(19rem, 48dvh, 36rem); }
+  .screen::after { display: none; }
+  .empty {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    width: min(100%, 40rem);
+    padding: 2rem 0;
+  }
+  .drop, .sample {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: var(--text-base);
+  }
+  .drop .mono { color: var(--screen-ink-2); font-size: 0.6875rem; }
+  .sample { padding: 0; border: none; background: none; color: var(--screen-mint); }
+  .sample span { display: flex; gap: 0.375rem; align-items: center; font-weight: 600; }
+  .sample img { border-radius: var(--r-key); box-shadow: var(--plate-shadow); max-width: 100%; height: auto; }
+  .sample:hover span { text-decoration: underline; text-underline-offset: 3px; }
+  .dragging .screen { outline: 2px dashed var(--mint); outline-offset: -3px; }
+  .cover {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--screen) 95%, transparent);
+    color: var(--screen-mint);
+    pointer-events: none;
+  }
+  .fault { color: var(--fault); font-size: var(--text-base); }
+  @media (max-width: 980px) {
+    .engine, .settings { width: 100%; }
+    .engine :global(.pk-segmented) { display: flex; }
+    .engine :global(button) { flex: 1; padding-inline: 0.4rem; }
+    .settings { justify-content: space-between; }
+  }
+  @media (max-width: 710px) {
+    .engine :global(.pk-segmented) { display: grid; height: auto; grid-template-columns: 1fr 1fr; }
+    .engine :global(button) { min-height: 2.375rem; white-space: normal; line-height: 1.2; }
+    .settings :global(.pk-segmented button) { min-width: 2.3rem; padding-inline: 0.4rem; }
+    .dimensions, .readout { width: 100%; }
+    .dimensions { order: 1; }
+    .readout { order: -1; }
+    .readout:empty { display: none; }
+    .empty { grid-template-columns: 1fr; gap: 1.875rem; }
+    .empty .sample img { width: 10rem; }
+    .actions { gap: 0.5rem; }
+    .footer { gap: 0.625rem; }
+  }
+</style>

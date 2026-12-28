@@ -184,6 +184,12 @@ describe('/drop end-to-end cryptographic protocol (X25519 + PIN HKDF + mutual MA
       eofBytes.byteLength
     );
     expect(wireBytes).toBeLessThanOrEqual(computeDropMaxWireBytes(1));
+
+    // Verify 4 GiB and 16 GiB budgets do not suffer 32-bit bitwise truncation
+    const fourGiBPlain = 4096 * 1024 * 1024;
+    expect(computeDropMaxWireBytes(4096)).toBeGreaterThan(fourGiBPlain);
+    const sixteenGiBPlain = 16384 * 1024 * 1024;
+    expect(computeDropMaxWireBytes(16384)).toBeGreaterThan(sixteenGiBPlain);
   });
 
   it('holds WebRTC DataChannel backpressure across multiple ticks until bufferedAmount drops below high-water mark', async () => {

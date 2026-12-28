@@ -42,7 +42,7 @@ export function executeRegexMatches(
   pattern: string,
   rawFlags: string,
   text: string,
-  maxMatches = 500
+  maxMatches = 5000
 ): RegexExecResult {
   if (pattern.length === 0) {
     return { ok: true, matches: [], elapsedMs: 0, truncated: false };

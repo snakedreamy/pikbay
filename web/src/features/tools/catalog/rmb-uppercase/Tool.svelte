@@ -255,9 +255,8 @@
       </div>
 
       <div class="rmb-voucher">
-        <div class="rmb-voucher__head">
+        <div class="rmb-voucher__head" title={t('voucherNote', undefined, NS)}>
           <span>{t('voucherTitle', undefined, NS)}</span>
-          <span class="rmb-voucher__note">{t('voucherNote', undefined, NS)}</span>
         </div>
 
         <div class="rmb-voucher__scroll">
@@ -455,11 +454,6 @@
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--screen-ink-2);
-  }
-
-  .rmb-voucher__note {
-    font-weight: 400;
-    font-size: 0.6875rem;
   }
 
   .rmb-voucher__scroll {

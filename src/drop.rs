@@ -44,8 +44,8 @@ const SEND_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 const PAIRED_SEND_TIMEOUT: Duration = Duration::from_secs(30);
 /// Paired session idle timeout when neither signaling nor ciphertext frames flow (Ping/Pong does not extend this timer).
 const PAIRED_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
-/// Hard wall-clock ceiling for any paired session.
-const MAX_PAIRED_SESSION_DURATION: Duration = Duration::from_secs(1800);
+/// Hard wall-clock ceiling for any paired session (`2 hours` for large multi-gigabyte LAN/relay transfers).
+const MAX_PAIRED_SESSION_DURATION: Duration = Duration::from_secs(7200);
 const MAX_TRACKED_DROP_IPS: usize = 16_384;
 
 struct WaitingRoom {

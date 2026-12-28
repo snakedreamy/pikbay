@@ -2,6 +2,8 @@ import { encode } from 'uqr';
 
 export type QrEccLevel = 'L' | 'M' | 'Q' | 'H';
 
+export type QrPayloadKind = 'url' | 'totp' | 'wifi' | 'text';
+
 export interface QrGenerated {
   version: number;
   size: number;
@@ -14,6 +16,14 @@ export interface QrGenerated {
 export type QrResult =
   | { ok: true; data: QrGenerated }
   | { ok: false; empty: boolean; error?: string };
+
+export function classifyQrPayload(text: string): QrPayloadKind {
+  const trimmed = text.trim();
+  if (/^otpauth:\/\//i.test(trimmed)) return 'totp';
+  if (/^WIFI:/i.test(trimmed)) return 'wifi';
+  if (/^https?:\/\//i.test(trimmed)) return 'url';
+  return 'text';
+}
 
 export function buildQrCode(
   text: string,

@@ -94,9 +94,9 @@ const DC_BUFFER_HIGH_WATER = 512 * 1024;
 const DC_BUFFER_LOW_WATER = 128 * 1024;
 const DC_STALL_TIMEOUT_MS = 30_000;
 const WS_BUFFER_HIGH_WATER = 512 * 1024;
-/** Maximum in-browser receive size (512 MiB for P2P files; 16 MiB for UTF-8 text) so mobile tabs never OOM. */
-export const DROP_MAX_P2P_FILE_BYTES = 512 * 1024 * 1024;
-export const DROP_MAX_TEXT_BYTES = 16 * 1024 * 1024;
+/** Maximum in-browser receive size (4 GiB for P2P files; 64 MiB for UTF-8 text) using chunked 4 MiB Blob segments. */
+export const DROP_MAX_P2P_FILE_BYTES = 4 * 1024 * 1024 * 1024;
+export const DROP_MAX_TEXT_BYTES = 64 * 1024 * 1024;
 /** Flush decrypted file chunks into a Blob segment every 64 chunks (~4 MiB) to release JS Uint8Array heap early. */
 const CHUNKS_PER_BLOB_SEGMENT = 64;
 
@@ -222,7 +222,7 @@ export function startDropSendSession(
   let finished = false;
   let cancelled = false;
   let issuedCode = '';
-  let maxRelayMb = 256;
+  let maxRelayMb = 1024;
   let transportChosen: 'p2p' | 'relay' | null = null;
   let peerConfirmed = false;
   let expectedDoneAck: { totalBytes: number; totalChunks: number } | null = null;
@@ -561,7 +561,7 @@ export function startDropSendSession(
       case 'created': {
         issuedCode = String(msg.code ?? '');
         const ttl = Number(msg.ttlSeconds ?? 180);
-        maxRelayMb = Number(msg.maxRelayMb ?? 256);
+        maxRelayMb = Number(msg.maxRelayMb ?? 1024);
         cb.onCodeIssued(issuedCode, ttl, maxRelayMb);
         cb.onPhaseChange('waiting');
         break;

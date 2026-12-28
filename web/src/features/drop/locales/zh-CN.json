@@ -56,7 +56,7 @@
     "rate_limited": "当前 IP 配对请求过于频繁，请稍候重试。",
     "mac_mismatch": "端到端密钥或分片认证失败（配对码不匹配或数据异常），配对码已立即销毁。",
     "relay_limit_exceeded": "局域网 WebRTC 直连受阻，且文件超出服务端密文流透传上限（{{mb}} MiB）。",
-    "payload_too_large": "超出浏览器内存安全接收上限（文件 512 MiB、纯文本 16 MiB）。",
+    "payload_too_large": "超出浏览器内存安全接收上限（文件 4 GiB、纯文本 64 MiB）。",
     "peer_disconnected": "传输完成前对端已断开连接，配对码已销毁。",
     "aborted": "对端已中止会话，配对码已销毁。",
     "unauthorized": "登录会话已失效，请重新登录。",

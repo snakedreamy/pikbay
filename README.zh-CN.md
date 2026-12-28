@@ -50,7 +50,7 @@
     </td>
     <td align="center" width="33%">
       <img alt="pikbay 纯本地 IT 工具箱" src="docs/images/preview-tools-dark.png" width="310"><br/>
-      <sub><strong>纯本地 IT 工具箱（<code>/tools</code>）</strong> — 26 个按需懒加载、100% 浏览器本地计算工具</sub>
+      <sub><strong>纯本地 IT 工具箱（<code>/tools</code>）</strong> — 30 个按需懒加载、100% 浏览器本地计算工具</sub>
     </td>
   </tr>
 </table>
@@ -58,14 +58,14 @@
 
 <!-- markdownlint-enable first-line-h1 no-inline-html -->
 
-**pikbay** 将个人实验室（Homelab）高频使用的**服务导航起始页、端到端网络测速、26 项纯本地研发运维工具箱与双端零存储加密闪传**收敛进同一个零外部依赖的单二进制 Web 应用中。后端基于 Rust（`#![forbid(unsafe_code)]`）在编译期完整内嵌前端静态产物，无需数据库、运行期不写任何磁盘状态文件——既可以直接跑在树莓派、ARM 开发板、NAS 与普通 Linux 主机上，也原生支持 `FROM scratch` 极简 `--read-only` 容器部署。
+**pikbay** 将个人实验室（Homelab）高频使用的**服务导航起始页、端到端网络测速、30 项纯本地研发运维工具箱与双端零存储加密闪传**收敛进同一个零外部依赖的单二进制 Web 应用中。后端基于 Rust（`#![forbid(unsafe_code)]`）在编译期完整内嵌前端静态产物，无需数据库、运行期不写任何磁盘状态文件——既可以直接跑在树莓派、ARM 开发板、NAS 与普通 Linux 主机上，也原生支持 `FROM scratch` 极简 `--read-only` 容器部署。
 
 - [解决什么问题](#解决什么问题)
 - [功能概览](#功能概览)
   - [服务导航与实时硬件状态条（`/`）](#服务导航与实时硬件状态条-)
   - [局域网 / 组网隧道流式测速（`/speedtest`）](#局域网--组网隧道流式测速-speedtest)
   - [局域网双端 6 位码加密闪传（`/drop`）](#局域网双端-6-位码加密闪传drop)
-  - [100% 浏览器本地 IT 工具箱（`/tools`，26 项工具）](#100-浏览器本地-it-工具箱tools26-项工具)
+  - [100% 浏览器本地 IT 工具箱（`/tools`，30 项工具）](#100-浏览器本地-it-工具箱tools30-项工具)
 - [快速安装与部署](#快速安装与部署)
   - [方式一：预编译单二进制 + `systemd`（推荐裸机 / 开发板 / 主机）](#方式一预编译单二进制--systemd推荐裸机--开发板--主机)
   - [方式二：多架构容器部署（`ghcr.io` / Docker / Podman）](#方式二多架构容器部署ghcrio--docker--podman)
@@ -107,26 +107,26 @@
 
 - **并发自适应流式测量**：顺序 RTT 采样（剔除首包冷启动，计算中位延迟与相邻均值抖动）+ 多路并发自适应分块下载/上传测试（前 2 秒预热，按服务端 `per_ip_requests_per_minute` 自动规划探测与并发请求预算）。上传吞吐直接依据 `POST /api/speed/up` 服务端确认接收字节计数（`128 KiB` 小块起步双向自适应缩放），彻底消除远程端口转发与代理缓冲造成的失真。
 - **双通道实时示波窗**：以 `100ms` 步进结合短期滑动窗口（约 `300ms`）绘制 `RX` / `TX` `<polyline>` 瞬时速率折线与动态量程参考刻度，兼顾慢启动爬升观测与帧间抖动平滑。
-- **仅存当前浏览器的测速台账与服务端配额保护**：最近 50 次记录仅保存在当前浏览器 `localStorage` 中；服务端上传数据流边读边计数后当场丢弃，具备单 IP 令牌桶限流、并发信号量与本地时区每日流量配额（客户端中途取消下载时自动退还未消耗配额）。
+- **仅存当前浏览器的测速台账与服务端配额保护**：最近 200 次记录仅保存在当前浏览器 `localStorage` 中；服务端上传数据流边读边计数后当场丢弃，具备单 IP 令牌桶限流、并发信号量与本地时区每日流量配额（客户端中途取消下载时自动退还未消耗配额）。
 
 ### 局域网双端 6 位码加密闪传（`/drop`）
 
 - **一次性 6 位数字配对与单次熔断**：两台设备同时打开 `/drop`，即可互传多行文本、`Ctrl+V` 剪贴板截图或任意文件。每个 6 位配对码（默认有效期 `180s`）**严格仅限单次配对尝试**——任何首次接入即刻锁死移除槽位，一旦校验失败或任一方断开连接，配对码当场销毁，杜绝在线轮询猜码。
 - **一次性 X25519 + 配对码绑定 256 位认证加密**：双方浏览器各自生成一次性 X25519 密钥对，结合双方随机盐与 6 位数字码经 `HKDF-SHA256` 派生会话密钥；**先双向校验密钥确认码（MAC），通过后才加密发出文件名/大小等元数据**，正文与文件按 `64 KiB` 分片执行带严格递增序号的 **ChaCha20-Poly1305** 认证加密并附带显式 EOF 认证帧（兼容内网 IP 纯 HTTP 环境，绝不退回明文）。
-- **WebRTC 点对点直连 + 零存储密文管道自动兜底**：优先通过 `RTCDataChannel`（`iceServers: []`）在两台设备间局域网高速直传，数据流完全绕开服务端；若遇路由器 AP 隔离、跨网段或容器桥接导致 3 秒内未直连成功，自动无缝切回当前 `/api/drop/ws` 连接按有界背压流式透传同一套 AEAD 密文分片（单次上限 `drop.max_relay_mb`，默认 `256 MiB`），服务端全程零数据留存、不解密载荷。
+- **WebRTC 点对点直连 + 零存储密文管道自动兜底**：优先通过 `RTCDataChannel`（`iceServers: []`）在两台设备间局域网高速直传，数据流完全绕开服务端；若遇路由器 AP 隔离、跨网段或容器桥接导致 3 秒内未直连成功，自动无缝切回当前 `/api/drop/ws` 连接按有界背压流式透传同一套 AEAD 密文分片（单次上限 `drop.max_relay_mb`，默认 `1024 MiB`），服务端全程零数据留存、不解密载荷。
 
-### 100% 浏览器本地 IT 工具箱（`/tools`，26 项工具）
+### 100% 浏览器本地 IT 工具箱（`/tools`，30 项工具）
 
-内置 **26 个高频研发与网络运维工具**（插件架构支撑百级扩展），每个工具独立拆包按需懒加载，并针对局域网纯 HTTP 环境内置了纯 TypeScript 密码学与剪贴板回退实现：
+内置 **30 个高频研发与网络运维工具**（插件架构支撑百级扩展），每个工具独立拆包按需懒加载，并针对局域网纯 HTTP 环境内置了纯 TypeScript 密码学与剪贴板回退实现：
 
 | 分类 | 内置工具清单 |
 |---|---|
-| **编码、数值与格式** | `Base64 编解码`（标准 / URL-Safe 及二进制文件互转）、`URL 编解码`、`JSON 格式化校验`（无损保留 64 位大整数 + 错误行列定位）、`YAML · JSON · TOML 互转`（三向配置转换、排版与精确行列语法校验）、`时间戳转换`（`自动 / 秒 / 毫秒` 切换，支持本地夏令时与 ISO 8601）、`进制转换`（`BigInt` 2~36 任意进制）、`人民币大写转换`（央行票据规范双向互转、非标大写自动纠偏与记账凭证数位对齐表）、`颜色格式转换`（`HEX / RGB / HSL / OKLCH`） |
-| **加密、哈希与令牌** | `哈希摘要计算`（`SHA-1 / SHA-256 / SHA-384 / SHA-512` 与 `MD5`）、`HMAC 消息认证码`、`Bcrypt 哈希与校验`（Web Worker 隔离计算 `$2b$` 哈希、口令验证及 `.htpasswd` / Caddy `basic_auth` 配置生成）、`文本口令加密`（`PBKDF2-SHA256` 随机盐 + `AES-256-GCM` 离线加解密，兼容内网纯 HTTP）、`UUID v4 / v7 生成`、`随机密码 / Token 生成`（CSPRNG 拒绝采样 + 香农熵）、`JWT 离线解析`、`TOTP 动态口令`（RFC 6238，支持 Base32 与 `otpauth://`，同屏展示上一期 / 当前 / 下一期口令） |
+| **编码、数值与格式** | `Base64 编解码`（标准 / URL-Safe 及二进制文件互转）、`URL 编解码`、`JSON 格式化校验`（无损保留 64 位大整数 + 错误行列定位）、`YAML · JSON · TOML 互转`（三向配置转换、排版与精确行列语法校验）、`时间戳转换`（`自动 / 秒 / 毫秒` 切换，支持本地夏令时与 ISO 8601）、`进制转换`（`BigInt` 2~36 任意进制）、`人民币大写转换`（央行票据规范双向互转、非标大写自动纠偏与记账凭证数位对齐表）、`存储与带宽换算`（`GB/TB ↔ GiB/TiB` 精确换算与网络协议有效吞吐 / 传输耗时推算）、`颜色格式转换`（`HEX / RGB / HSL / OKLCH`） |
+| **加密、哈希与令牌** | `哈希摘要计算`（`SHA-1 / SHA-256 / SHA-384 / SHA-512` 与 `MD5`）、`HMAC 消息认证码`、`Bcrypt 哈希与校验`（Web Worker 隔离计算 `$2b$` 哈希、口令验证及 `.htpasswd` / Caddy `basic_auth` 配置生成）、`文本口令加密`（`PBKDF2-SHA256` 随机盐 + `AES-256-GCM` 离线加解密，兼容内网纯 HTTP）、`TLS 证书与 CSR 解析`（纯离线 ASN.1 DER 解析 X.509 证书链与 PKCS#10 CSR、SAN 多域名/内网 IP、有效期倒计时与 SHA-256 指纹）、`UUID v4 / v7 生成`、`随机密码 / Token 生成`（CSPRNG 拒绝采样 + 香农熵）、`JWT 离线解析`、`TOTP 动态口令`（RFC 6238，支持 Base32 与 `otpauth://`，同屏展示上一期 / 当前 / 下一期口令） |
 | **文本、对比与 Web** | `文本与文件对比`（支持左右双文件拖拽导入、二进制 NUL 检测与 SHA-256 比对、并排 Split / 合并 Unified 视图、折叠相同行与忽略行尾空白）、`正则表达式测试`（捕获组明细表 + 独立 Web Worker 800ms 防 ReDoS 超时）、`文本统计与命名转换`（视觉字素 / Unicode 码点 / UTF-8 与 UTF-16 长度、中英词数、换行符类型、阅读耗时、高频词统计 + 9 种命名风格）、`URL 解析与拼装`（协议/认证/主机/路径拆解 + 可逐行增删改的 Query 参数表实时回拼）、`设备与浏览器深度诊断`（物理像素、rAF 实测刷新率 `Hz`、Client Hints、WebGL/WebGPU 显卡型号、1080p60 硬解矩阵与 Markdown/JSON 报告复制） |
-| **网络、容器与运维** | `IPv4 / IPv6 子网计算`（`BigInt` CIDR 计算，支持 RFC 3021 `/31` 与 RFC 5952 压缩）、`Chmod 权限计算`（Owner/Group/Other `rwx` + `SUID/SGID/Sticky` 矩阵双向联动八进制、符号串与命令）、`容器命令转 Compose / Quadlet`（自研分词器将 `docker/podman run` 转为 `compose.yaml` 与 **Podman `.container` Quadlet** 单元文件）、`Cron 表达式解析`（5/6 段解析与未来 8 次触发推算）、`二维码生成`（矢量 `SVG` 与高清 `PNG` 导出） |
+| **网络、运维与图形图像** | `IPv4 / IPv6 子网计算`（`BigInt` CIDR 计算，支持 RFC 3021 `/31` 与 RFC 5952 压缩）、`Chmod 权限计算`（Owner/Group/Other `rwx` + `SUID/SGID/Sticky` 矩阵双向联动八进制、符号串与命令）、`容器命令转 Compose / Quadlet`（自研分词器将 `docker/podman run` 转为 `compose.yaml` 与 **Podman `.container` Quadlet** 单元文件）、`Cron 表达式解析`（5/6 段解析与未来 8 次触发推算）、`二维码生成与识别`（矢量 `SVG` / 高清 `PNG` 导出 + 拖入图片 / `Ctrl+V` 截图离线 Reed-Solomon 纠错解码）、`图片压缩与隐私脱敏`（`WebP / AVIF / JPEG / PNG` 压缩、GPS/EXIF 元数据检测与零重编码无损剥离、框选打码与文档扫描锐化）、`图片超分放大`（自训双核去噪/保真 CNN + 边缘导向空间超分 + 像素画 `2×/3×/4×` `WebGL2` 分块加速与滑动对比帘） |
 
-在站内任意位置按 `/` 或 `⌘K`（`Ctrl+K`）即可唤起全局命令面板，支持中英双语即时检索书签、主机名、工作区与全部 26 项本地工具。
+在站内任意位置按 `/` 或 `⌘K`（`Ctrl+K`）即可唤起全局命令面板，支持中英双语即时检索书签、主机名、工作区与全部 30 项本地工具。
 
 ---
 
@@ -289,7 +289,7 @@ pikbay.example.com {
 }
 ```
 
-若使用 **Nginx**，请同步传入 `X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host / Origin`，将 `client_max_body_size` 设为不低于 `speedtest.max_upload_mb`（默认 `64m`），对 `location /api/speed/` 配置 `proxy_buffering off; proxy_request_buffering off; gzip off;`，并对 `location = /api/drop/ws` 开启 WebSocket 升级头（`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。
+若使用 **Nginx**，请同步传入 `X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host / Origin`，将 `client_max_body_size` 设为不低于 `speedtest.max_upload_mb`（默认 `256m`），对 `location /api/speed/` 配置 `proxy_buffering off; proxy_request_buffering off; gzip off;`，并对 `location = /api/drop/ws` 开启 WebSocket 升级头（`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。
 
 ---
 
@@ -345,14 +345,14 @@ npm run e2e
 ## 常见问题（FAQ）
 
 **1. 测速提示 `429` 或上传中途报 `413` 是什么原因？**
-- `429` 表示触发了单 IP 每分钟请求上限（默认 `600`）、并发上限或当日流量配额（`daily_quota_gb = 200`，设为 `0` 表示不限）。若位于反代后所有客户端共用同一个限流桶，请检查 `server.trusted_proxies` 是否包含了反代 IP/网段。
+- `429` 表示触发了单 IP 每分钟请求上限（默认 `600`）、并发上限或当日流量配额（`daily_quota_gb = 500`，设为 `0` 表示不限）。若位于反代后所有客户端共用同一个限流桶，请检查 `server.trusted_proxies` 是否包含了反代 IP/网段。
 - `413` 通常来自前置反向代理的请求体限制（如 Nginx 默认 `1m`），调大对应路径的请求体上限即可。
 
 **2. 把图标放进 `icons/` 后仍显示字母徽标怎么办？**
 - 检查书签 `icon` 字段仅填写纯文件名（如 `"jellyfin.svg"`，仅允许字母、数字、`.`、`_`、`-`，扩展名限 `svg / png / webp / ico`，拒绝子目录与符号链接），并确认运行账号对该文件有读权限。
 
 **3. 为什么 `/drop` 有时显示“WebRTC 局域网直连”，有时切换为“零存储密文流中继”？**
-- 当两台设备处于开启了 AP 隔离的无线网络、跨子网防火墙或对称 NAT 下，浏览器在 3 秒内无法直接打通局域网点对点连接时，`/drop` 会自动将完全相同的 X25519 + ChaCha20-Poly1305 密文分片经由 `/api/drop/ws` 流式透传（单会话上限 `drop.max_relay_mb`，默认 `256 MiB`）。被动转发节点无法解密内容，且数据流过即弃、零字节留存。
+- 当两台设备处于开启了 AP 隔离的无线网络、跨子网防火墙或对称 NAT 下，浏览器在 3 秒内无法直接打通局域网点对点连接时，`/drop` 会自动将完全相同的 X25519 + ChaCha20-Poly1305 密文分片经由 `/api/drop/ws` 流式透传（单会话上限 `drop.max_relay_mb`，默认 `1024 MiB`）。被动转发节点无法解密内容，且数据流过即弃、零字节留存。
 
 **4. 为什么重启服务后需要重新登录，但测速历史记录还在？**
 - 为保证后端 100% 零磁盘写入，每次启动都会在内存中重新生成 32 字节 CSPRNG 会话签名密钥；而测速历史仅保存在你当前浏览器的 `localStorage` 中，从不上传服务端。

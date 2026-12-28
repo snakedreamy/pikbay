@@ -11,8 +11,8 @@ describe('speedtest local history', () => {
     clearSpeedtestHistory();
   });
 
-  it('caps stored history at 50 entries and clears cleanly', () => {
-    for (let i = 0; i < 55; i += 1) {
+  it('caps stored history at MAX_SPEEDTEST_HISTORY (200) entries and clears cleanly', () => {
+    for (let i = 0; i < MAX_SPEEDTEST_HISTORY + 5; i += 1) {
       recordSpeedtestRun({
         timestamp: 1700000000000 + i * 1000,
         downloadMbps: 900 + i,
@@ -22,7 +22,7 @@ describe('speedtest local history', () => {
       });
     }
     expect(getSpeedtestHistory().length).toBe(MAX_SPEEDTEST_HISTORY);
-    expect(getSpeedtestHistory()[0].downloadMbps).toBe(954);
+    expect(getSpeedtestHistory()[0].downloadMbps).toBe(900 + MAX_SPEEDTEST_HISTORY + 4);
 
     clearSpeedtestHistory();
     expect(getSpeedtestHistory()).toEqual([]);

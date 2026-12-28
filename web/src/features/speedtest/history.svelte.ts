@@ -1,7 +1,7 @@
-// Browser-local speedtest history (`localStorage` only, capped at 50 entries, never uploaded to the server)
+// Browser-local speedtest history (`localStorage` only, capped at 200 entries, never uploaded to the server)
 import { readStorage, writeStorage } from '../../lib/storage';
 
-export const MAX_SPEEDTEST_HISTORY = 50;
+export const MAX_SPEEDTEST_HISTORY = 200;
 
 export interface SpeedtestHistoryEntry {
   id: string;

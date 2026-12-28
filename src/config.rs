@@ -18,14 +18,14 @@ pub const MAX_PASSWORD_BYTES: usize = 256;
 /// Minimum per-IP speedtest request budget per minute so a single normal 3-phase run (20 pings + multi-stream chunks) can complete.
 pub const MIN_SPEEDTEST_RPM: u32 = 60;
 
-const MAX_TITLE_LEN: usize = 64;
-const MAX_GROUP_NAME_LEN: usize = 64;
-const MAX_ITEM_NAME_LEN: usize = 80;
-const MAX_DESCRIPTION_LEN: usize = 200;
-const MAX_URL_LEN: usize = 2048;
+const MAX_TITLE_LEN: usize = 128;
+const MAX_GROUP_NAME_LEN: usize = 128;
+const MAX_ITEM_NAME_LEN: usize = 128;
+const MAX_DESCRIPTION_LEN: usize = 500;
+const MAX_URL_LEN: usize = 8192;
 const MAX_ICON_LEN: usize = 128;
 const MAX_ICON_TEXT_CHARS: usize = 3;
-const MAX_DISK_LABEL_LEN: usize = 48;
+const MAX_DISK_LABEL_LEN: usize = 64;
 
 const ALLOWED_ICON_EXTENSIONS: &[&str] = &["svg", "png", "webp", "ico"];
 
@@ -409,10 +409,10 @@ fn default_refresh_seconds() -> u64 {
     1
 }
 fn default_max_download_mb() -> u64 {
-    256
+    512
 }
 fn default_max_upload_mb() -> u64 {
-    64
+    256
 }
 fn default_per_ip_concurrency() -> usize {
     8
@@ -424,7 +424,7 @@ fn default_per_ip_rpm() -> u32 {
     600
 }
 fn default_daily_quota_gb() -> u64 {
-    200
+    500
 }
 fn default_drop_code_ttl_seconds() -> u64 {
     180
@@ -436,7 +436,7 @@ fn default_drop_per_ip_rpm() -> u32 {
     60
 }
 fn default_drop_max_relay_mb() -> u64 {
-    256
+    1024
 }
 
 impl Config {
@@ -534,14 +534,14 @@ impl Config {
             }
         }
 
-        if raw.speedtest.max_download_mb == 0 || raw.speedtest.max_download_mb > 4096 {
+        if raw.speedtest.max_download_mb == 0 || raw.speedtest.max_download_mb > 16384 {
             return Err(ConfigError::Validation(
-                "speedtest.max_download_mb must be between 1 and 4096".to_string(),
+                "speedtest.max_download_mb must be between 1 and 16384".to_string(),
             ));
         }
-        if raw.speedtest.max_upload_mb == 0 || raw.speedtest.max_upload_mb > 1024 {
+        if raw.speedtest.max_upload_mb == 0 || raw.speedtest.max_upload_mb > 4096 {
             return Err(ConfigError::Validation(
-                "speedtest.max_upload_mb must be between 1 and 1024".to_string(),
+                "speedtest.max_upload_mb must be between 1 and 4096".to_string(),
             ));
         }
         if raw.speedtest.per_ip_concurrency == 0 {
@@ -580,9 +580,9 @@ impl Config {
                 "drop.per_ip_requests_per_minute must be >= 1".to_string(),
             ));
         }
-        if raw.drop.max_relay_mb == 0 || raw.drop.max_relay_mb > 4096 {
+        if raw.drop.max_relay_mb == 0 || raw.drop.max_relay_mb > 16384 {
             return Err(ConfigError::Validation(
-                "drop.max_relay_mb must be between 1 and 4096".to_string(),
+                "drop.max_relay_mb must be between 1 and 16384".to_string(),
             ));
         }
 
@@ -948,7 +948,7 @@ mod tests {
         assert_eq!(cfg.drop.code_ttl_seconds, 180);
         assert_eq!(cfg.drop.max_rooms, 64);
         assert_eq!(cfg.drop.per_ip_requests_per_minute, 60);
-        assert_eq!(cfg.drop.max_relay_mb, 256);
+        assert_eq!(cfg.drop.max_relay_mb, 1024);
         assert_eq!(cfg.groups.len(), 2);
         assert_eq!(cfg.groups[0].items[0].icon_text.as_deref(), Some("JF"));
     }

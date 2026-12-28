@@ -8,8 +8,8 @@ use crate::app::AppState;
 use crate::config::{extract_url_host, is_safe_icon_filename};
 use crate::security::SVG_ICON_CSP_VALUE;
 
-/// Maximum allowed size per custom bookmark icon file (`512 KiB`).
-const MAX_ICON_FILE_BYTES: u64 = 512 * 1024;
+/// Maximum allowed size per custom bookmark icon file (`4 MiB`).
+const MAX_ICON_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct DashboardResponse {

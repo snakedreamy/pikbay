@@ -16,5 +16,6 @@
   "colIndex": "#",
   "colRange": "Span",
   "colMatch": "Full Match",
-  "colGroups": "Captures"
+  "colGroups": "Captures",
+  "showMoreMatches": "Show More ({{shown}} / {{total}} shown)"
 }

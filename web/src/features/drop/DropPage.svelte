@@ -58,7 +58,7 @@
   let { dropLimits, previewSample, onunauthorized }: Props = $props();
 
   const configuredTtl = $derived(dropLimits?.codeTtlSeconds ?? 180);
-  const configuredMaxRelayMb = $derived(dropLimits?.maxRelayMb ?? 256);
+  const configuredMaxRelayMb = $derived(dropLimits?.maxRelayMb ?? 1024);
 
   // --- Send Bay state ---
   let sendText = $state('');
