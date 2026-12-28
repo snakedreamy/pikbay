@@ -2,6 +2,7 @@
 export const ICON_NAMES = [
   'arrow-right-left',
   'arrow-up-right',
+  'banknote',
   'binary',
   'blocks',
   'braces',

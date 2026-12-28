@@ -26,10 +26,11 @@ const ALL_TOOL_IDS = [
   'docker-convert',
   'url-parser',
   'device-info',
+  'rmb-uppercase',
 ] as const;
 
-test.describe('P3 Local-Only Toolbox: All 25 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
-  test('renders all 25 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
+test.describe('P3 Local-Only Toolbox: All 26 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
+  test('renders all 26 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
     page,
     baseURL,
   }) => {
@@ -72,14 +73,14 @@ test.describe('P3 Local-Only Toolbox: All 25 Plugin Workbenches, Bilingual i18n 
     });
 
     await page.goto('/tools', { waitUntil: 'networkidle' });
-    await expect(page.locator('.tool-card')).toHaveCount(25);
+    await expect(page.locator('.tool-card')).toHaveCount(26);
 
     // Verify favorite star toggle and "Starred only" filter (`pikbay:v1:favorite-tools`)
     const firstStar = page.locator('.tool-card__star').first();
     await firstStar.click();
     await expect(page.locator('.tools-group').first()).toContainText('★');
 
-    // Visit all 25 lazy-loaded tool workbenches to verify computation, bilingual switching, and strict CSP
+    // Visit all 26 lazy-loaded tool workbenches to verify computation, bilingual switching, and strict CSP
     for (const id of ALL_TOOL_IDS) {
       await page.goto(`/tools/${id}`, { waitUntil: 'networkidle' });
       await expect(page.locator('.wb-shell')).toBeVisible();
@@ -109,15 +110,23 @@ test.describe('P3 Local-Only Toolbox: All 25 Plugin Workbenches, Bilingual i18n 
         await expect(page.getByTestId('device-info-bench')).toBeVisible();
         await expect(page.locator('.di-codec-card')).toHaveCount(8);
         await expect(page.getByTestId('device-info-bench')).not.toContainText('{count}');
+      } else if (id === 'rmb-uppercase') {
+        await expect(page.getByTestId('rmb-uppercase-bench')).toBeVisible();
+        await expect(page.getByTestId('rmb-primary-uppercase')).toHaveText(
+          '壹拾万零柒仟元伍角叁分'
+        );
+        await page.locator('#pk-rmb-reverse').fill('人民币拾万元整');
+        await expect(page.locator('#pk-rmb-amount')).toHaveValue('100000.00');
+        await expect(page.getByTestId('rmb-primary-uppercase')).toHaveText('壹拾万元整');
       }
     }
 
-    // Switch locales on the Device & Browser Inspector workbench and confirm reactive translation updates without missing keys
+    // Switch locales on the RMB Uppercase Converter workbench and confirm reactive translation updates without missing keys
     const localeSelect = page.locator('select[name="ui-locale"]');
     await localeSelect.selectOption('zh-CN');
-    await expect(page.locator('.wb-shell__head h2')).toHaveText('设备与浏览器深度诊断');
+    await expect(page.locator('.wb-shell__head h2')).toHaveText('人民币大写转换');
     await localeSelect.selectOption('en');
-    await expect(page.locator('.wb-shell__head h2')).toHaveText('Device & Browser Inspector');
+    await expect(page.locator('.wb-shell__head h2')).toHaveText('RMB Uppercase Converter');
 
     // Verify no tool inputs or outputs were written to `localStorage` (only allowlisted keys are permitted)
     const storageKeys = await page.evaluate(() => Object.keys(window.localStorage));
