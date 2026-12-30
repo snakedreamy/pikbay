@@ -140,8 +140,6 @@ Random coordinates can refer to real places. Prefer removal if you do not need l
 
 ## Getting Started
 
-The features and defaults above describe source version `0.3.2`. The download example uses the released `v0.3.1` (25 tools). If `v0.3.2` is not on the Releases page yet, follow “Building & Verifying from Source” for the new features.
-
 ### Option 1: Prebuilt Binary + `systemd` (Recommended for Bare Metal / SBCs)
 
 #### Step 1: Download & Prepare Directory Permissions
@@ -150,7 +148,7 @@ Download the archive for your platform (`x86_64-unknown-linux-musl`, `aarch64-un
 
 ```bash
 # Example for Linux x86_64 (replace with aarch64-unknown-linux-musl on ARM64 SBCs/servers)
-VERSION="v0.3.1"
+VERSION="v0.3.2"
 ARCH="x86_64-unknown-linux-musl"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/pikbay-${VERSION}-${ARCH}.tar.gz"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/SHA256SUMS.txt"

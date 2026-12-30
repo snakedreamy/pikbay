@@ -2,7 +2,7 @@
 
 All notable changes to `pikbay` are documented in this file. Published release sections are append-only; newer releases are added at the top.
 
-## [0.3.2] - Unreleased
+## [0.3.2] - 2026-12-30
 
 ### Added
 

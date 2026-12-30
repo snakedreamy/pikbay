@@ -140,8 +140,6 @@
 
 ## 快速安装与部署
 
-本文功能和默认值对应源码 `0.3.2`。下方下载示例采用已发布的 `v0.3.1`（25 项工具）；如 Releases 中还没有 `v0.3.2`，请按“从源码编译与全量质量门禁”构建以使用新功能。
-
 ### 方式一：预编译单二进制 + `systemd`（推荐裸机 / 开发板 / 主机）
 
 #### 步骤 1：下载对应架构发行包并配置最小权限
@@ -150,7 +148,7 @@
 
 ```bash
 # 以 Linux x86_64 为例（ARM64 设备请改为 aarch64-unknown-linux-musl）
-VERSION="v0.3.1"
+VERSION="v0.3.2"
 ARCH="x86_64-unknown-linux-musl"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/pikbay-${VERSION}-${ARCH}.tar.gz"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/SHA256SUMS.txt"
