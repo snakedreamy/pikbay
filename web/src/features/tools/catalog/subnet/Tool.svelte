@@ -110,8 +110,18 @@
     gap: 0.4375rem;
   }
 
+  .sn-presets :global(button) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+    min-height: 2.125rem;
+    padding-block: 0.375rem;
+    line-height: 1.3;
+  }
+
   .sn-presets__label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     margin-right: 0.25rem;
   }
@@ -144,7 +154,7 @@
   }
 
   .sn-card__label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 

@@ -1,5 +1,6 @@
 {
   "name": "Chmod 权限计算",
+  "summary": "设置文件的读、写和执行权限，生成对应的权限值和命令。",
   "description": "Unix 读写执行与 SUID/SGID/Sticky 矩阵勾选，双向联动八进制、符号串与 chmod 命令",
   "keywords": "chmod, 权限, 八进制, rwx, suid, sgid, sticky, linux, 运维",
   "presetsLabel": "常用预设",

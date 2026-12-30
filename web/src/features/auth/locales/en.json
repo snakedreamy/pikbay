@@ -1,6 +1,5 @@
 {
   "title": "Protected Console",
-  "subtitle": "Authentication is enabled for this instance. Sign in to view services and telemetry.",
   "username": "Username",
   "usernamePlaceholder": "Configured username",
   "password": "Password",

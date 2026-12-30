@@ -1,5 +1,6 @@
 {
   "name": "UUID v4 / v7 生成",
+  "summary": "批量生成随机的 UUID v4 或可按创建时间排序的 UUID v7。",
   "description": "批量生成随机 UUID v4 与时间单调有序的 RFC 9562 UUID v7",
   "keywords": "uuid, guid, v4, v7, 唯一标识",
   "verV7": "UUID v7 (时间有序)",

@@ -132,18 +132,12 @@ function parseCanonicalDecimal(raw: string): CanonicalDecimal | null {
  */
 function parseJsonNumberLossless(raw: string): number | bigint {
   const dec = parseCanonicalDecimal(raw);
-  if (dec) {
-    if (dec.sigDigits === '0') {
-      return 0;
-    }
-    if (
-      dec.scale10 >= 0 &&
-      dec.sigDigits.length + dec.scale10 <= MAX_SCIENTIFIC_INT_DIGITS
-    ) {
-      const expanded = `${dec.negative ? '-' : ''}${dec.sigDigits}${'0'.repeat(dec.scale10)}`;
-      const big = BigInt(expanded);
-      return big >= MIN_SAFE_BIG && big <= MAX_SAFE_BIG ? Number(big) : big;
-    }
+  if (!dec) throw new Error('Numeric exponent is out of range');
+  if (dec.sigDigits === '0') return 0;
+  if (dec.scale10 >= 0 && dec.sigDigits.length + dec.scale10 <= MAX_SCIENTIFIC_INT_DIGITS) {
+    const expanded = `${dec.negative ? '-' : ''}${dec.sigDigits}${'0'.repeat(dec.scale10)}`;
+    const big = BigInt(expanded);
+    return big >= MIN_SAFE_BIG && big <= MAX_SAFE_BIG ? Number(big) : big;
   }
 
   const num = Number(raw);
@@ -151,18 +145,16 @@ function parseJsonNumberLossless(raw: string): number | bigint {
     throw new Error(`Numeric value ${raw} overflows IEEE 754 double precision`);
   }
 
-  if (dec && dec.sigDigits !== '0') {
-    const roundTrip = parseCanonicalDecimal(String(num));
-    if (
-      !roundTrip ||
-      roundTrip.negative !== dec.negative ||
-      roundTrip.sigDigits !== dec.sigDigits ||
-      roundTrip.scale10 !== dec.scale10
-    ) {
-      throw new Error(
-        `Numeric value ${raw} exceeds IEEE 754 double precision and cannot be converted without rounding`
-      );
-    }
+  const roundTrip = parseCanonicalDecimal(String(num));
+  if (
+    !roundTrip ||
+    roundTrip.negative !== dec.negative ||
+    roundTrip.sigDigits !== dec.sigDigits ||
+    roundTrip.scale10 !== dec.scale10
+  ) {
+    throw new Error(
+      `Numeric value ${raw} exceeds IEEE 754 double precision and cannot be converted without rounding`
+    );
   }
   return num;
 }
@@ -458,6 +450,38 @@ function parseYamlLossless(source: string, lineCounter: LineCounter): unknown {
   return normalizeSafeBigInts(doc.toJS({ mapAsMap: true }));
 }
 
+/** Validate with the TOML parser first. Recover exact integer-valued floats before their JS rounding becomes permanent. */
+function parseTomlLossless(source: string) {
+  const options = { integersAsBigInt: 'asNeeded' } as const;
+  const parsed = parseToml(source, options);
+  let inValue = false;
+  const parents: string[] = [];
+  let cursor = 0;
+  let rewritten = '';
+  // Skip comments, quoted keys/strings (including multiline strings), and whole date/time tokens.
+  const tokens = /#[^\n]*|"""(?:\\[\s\S]|(?!""")[^\\])*""""?"?|'''[\s\S]*?''''?'?|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|[^\s"'#=,\[\]{}]+|[=,\[\]{}]/g;
+  for (const match of source.matchAll(tokens)) {
+    const raw = match[0];
+    if (raw[0] === '#') continue;
+    if (raw === '[' || raw === '{') {
+      parents.push(inValue ? raw : 'key');
+      inValue = inValue && raw === '[';
+      continue;
+    }
+    if (raw === ']' || raw === '}') parents.pop();
+    if (inValue && /^[+-]?\d[\d_]*(?:\.[\d_]+(?:[eE][+-]?[\d_]+)?|[eE][+-]?[\d_]+)$/.test(raw)) {
+      const clean = raw.replaceAll('_', '');
+      const exact = parseJsonNumberLossless(clean);
+      if (typeof exact === 'bigint' && String(Number(clean)) !== String(exact)) {
+        rewritten += source.slice(cursor, match.index) + exact;
+        cursor = match.index + raw.length;
+      }
+    }
+    inValue = raw === '=' || (raw === ',' && parents.at(-1) === '[');
+  }
+  return normalizeSafeBigInts(cursor ? parseToml(rewritten + source.slice(cursor), options) : parsed);
+}
+
 export function convertStructuredData(
   input: string,
   sourceOption: SourceFormatOption,
@@ -477,7 +501,7 @@ export function convertStructuredData(
     if (detectedSource === 'json') {
       value = parseJsonLosslessWithLocation(input);
     } else if (detectedSource === 'toml') {
-      value = normalizeSafeBigInts(parseToml(input, { integersAsBigInt: 'asNeeded' }));
+      value = parseTomlLossless(input);
     } else {
       value = parseYamlLossless(input, yamlLineCounter);
     }

@@ -153,7 +153,7 @@ export function parseColorString(raw: string): ConvertedColor | null {
       b: parseInt(hex6[1].slice(4, 6), 16),
     };
   } else {
-    const rgbMatch = s.match(/^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})/i);
+    const rgbMatch = s.match(/^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$/i);
     if (rgbMatch) {
       const [r, g, b] = [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
       if (r <= 255 && g <= 255 && b <= 255) {
@@ -164,10 +164,11 @@ export function parseColorString(raw: string): ConvertedColor | null {
 
   if (!rgb) {
     const hslMatch = s.match(
-      /^hsla?\(\s*(-?\d+(?:\.\d+)?)(?:deg)?\s*[,\s]\s*(\d+(?:\.\d+)?)%\s*[,\s]\s*(\d+(?:\.\d+)?)%/i
+      /^hsla?\(\s*(-?\d+(?:\.\d+)?)(?:deg)?\s*[,\s]\s*(\d+(?:\.\d+)?)%\s*[,\s]\s*(\d+(?:\.\d+)?)%\s*\)$/i
     );
     if (hslMatch) {
-      rgb = hslToRgb(Number(hslMatch[1]), Number(hslMatch[2]), Number(hslMatch[3]));
+      const [, h, saturation, lightness] = hslMatch.map(Number);
+      if (Number.isFinite(h) && saturation <= 100 && lightness <= 100) rgb = hslToRgb(h, saturation, lightness);
     }
   }
 

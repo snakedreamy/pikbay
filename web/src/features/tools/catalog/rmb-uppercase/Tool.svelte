@@ -501,10 +501,10 @@
         </div>
       {/if}
 
-      <div class="rmb-voucher">
-        <div class="rmb-voucher__head" title={t('voucherNote', undefined, NS)}>
+      <details class="rmb-voucher">
+        <summary class="rmb-voucher__head" title={t('voucherNote', undefined, NS)}>
           <span>{t('voucherTitle', undefined, NS)}</span>
-        </div>
+        </summary>
 
         <div class="rmb-voucher__scroll">
           <table class="rmb-voucher__table" data-testid="rmb-voucher-table">
@@ -541,7 +541,7 @@
             </tbody>
           </table>
         </div>
-      </div>
+      </details>
     </section>
 
     {@const rows = [
@@ -577,7 +577,7 @@
       },
     ]}
     <dl class="glass rmb-table">
-      {#each rows as row (row.id)}
+      {#each rows.filter((row) => row.id !== (activeSource === 'amount' ? 'pure' : 'plain')) as row (row.id)}
         <div class="rmb-row">
           <dt>{row.label}</dt>
           <dd class:mono={row.mono} data-testid={`rmb-row-${row.id}`}>{row.val}</dd>
@@ -604,7 +604,7 @@
   }
 
   .rmb-label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
     white-space: nowrap;
@@ -690,7 +690,7 @@
   }
 
   .rmb-screen__tag {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink-2);
   }
@@ -758,7 +758,7 @@
   }
 
   .rmb-canonical-bar__lbl {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 
@@ -774,7 +774,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     line-height: 1.48;
     color: var(--screen-amber);
   }
@@ -782,23 +782,17 @@
   .rmb-voucher {
     padding-top: 0.8125rem;
     border-top: 1px solid var(--screen-line);
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
   }
 
   .rmb-voucher__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    font-size: 0.75rem;
+    cursor: pointer;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink-2);
   }
 
   .rmb-voucher__scroll {
+    margin-top: 0.625rem;
     overflow-x: auto;
   }
 
@@ -833,7 +827,7 @@
 
   .rmb-voucher__table th {
     padding: 0.25rem 0.125rem;
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink-2);
     border-bottom: 1px solid var(--screen-line);
@@ -870,7 +864,7 @@
   }
 
   .rmb-row dt {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 

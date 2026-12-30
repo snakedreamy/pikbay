@@ -769,7 +769,6 @@
   <!-- Top action bar -->
   <div class="di-toolbar">
     <div class="di-toolbar__left">
-      <Badge tone="success" dot>{t('localBadge', undefined, NS)}</Badge>
       <Button
         variant="secondary"
         size="sm"
@@ -955,7 +954,6 @@
     <h3 class="di-bay__title">{t('secGpu', undefined, NS)}</h3>
     {#if gpu.isSoftwareRasterizer}
       <div class="glass di-soft-note" role="status">
-        <Badge tone="warning" dot>SW</Badge>
         <span>{t('softwareWarn', undefined, NS)}</span>
       </div>
     {/if}
@@ -1152,7 +1150,7 @@
   }
 
   .di-kpi__label {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -1171,7 +1169,7 @@
   }
 
   .di-kpi__sub {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1194,7 +1192,7 @@
 
   .di-bay__title {
     margin: 0;
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -1204,7 +1202,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--amber);
   }
 
@@ -1239,13 +1237,13 @@
   }
 
   .di-row__key {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     flex: none;
   }
 
   .di-row__val {
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--ink);
     text-align: right;
     overflow-wrap: anywhere;
@@ -1272,7 +1270,7 @@
   }
 
   .di-ua-box__code {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     line-height: 1.45;
     color: var(--ink-2);
     word-break: break-all;
@@ -1293,6 +1291,7 @@
   }
 
   .di-codec-card__top {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1300,7 +1299,7 @@
   }
 
   .di-codec-card__name {
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink);
     overflow: hidden;
@@ -1309,7 +1308,7 @@
   }
 
   .di-codec-card__mime {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1333,6 +1332,8 @@
   }
 
   @media (max-width: 540px) {
+    .di-row { flex-wrap: wrap; gap: 0.375rem; }
+    .di-row__key { flex-shrink: 1; }
     .di-kpi-grid,
     .di-codec-grid {
       grid-template-columns: minmax(0, 1fr);

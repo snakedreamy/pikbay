@@ -6,6 +6,9 @@ export type AddressScope =
   | 'multicast'
   | 'documentation'
   | 'unspecified'
+  | 'reserved'
+  | 'broadcast'
+  | 'benchmark'
   | 'global';
 
 export interface SubnetInfo {
@@ -164,6 +167,9 @@ function formatBigCount(n: bigint): string {
 
 function classifyIpv4(ip: bigint): AddressScope {
   if (ip === 0n) return 'unspecified';
+  if (ip === IPV4_MAX) return 'broadcast';
+  if ((ip >> 24n) === 0n || (ip >> 28n) === 15n) return 'reserved';
+  if ((ip >> 17n) === (0xc612n >> 1n)) return 'benchmark'; // 198.18.0.0/15
   if ((ip >> 24n) === 127n) return 'loopback';
   if ((ip >> 24n) === 10n) return 'private';
   if ((ip >> 20n) === ((172n << 4n) | 1n)) return 'private'; // 172.16.0.0/12
@@ -184,6 +190,7 @@ function classifyIpv4(ip: bigint): AddressScope {
 function classifyIpv6(ip: bigint): AddressScope {
   if (ip === 0n) return 'unspecified';
   if (ip === 1n) return 'loopback';
+  if ((ip >> 32n) === 0xffffn) return classifyIpv4(ip & IPV4_MAX);
   if ((ip >> 120n) === 0xffn) return 'multicast'; // ff00::/8
   if ((ip >> 118n) === 0x3fan) return 'linkLocal'; // fe80::/10
   if ((ip >> 121n) === 0x7en) return 'private'; // fc00::/7

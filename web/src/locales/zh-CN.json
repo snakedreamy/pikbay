@@ -36,9 +36,6 @@
     "groupNav": "工作区",
     "groupTools": "本地工具",
     "groupBookmarks": "服务书签",
-    "hintNavigate": "↑↓ 选择",
-    "hintOpen": "↵ 打开",
-    "hintClose": "Esc 关闭",
     "result_one": "{{count}} 项",
     "result_other": "{{count}} 项"
   },
@@ -50,7 +47,9 @@
     "confirm": "确认",
     "cancel": "取消",
     "clear": "清空",
-    "backHome": "返回导航页"
+    "backHome": "返回导航页",
+    "reveal": "显示",
+    "hide": "隐藏"
   },
   "placeholders": {
     "notFoundTitle": "404 · 页面不存在",

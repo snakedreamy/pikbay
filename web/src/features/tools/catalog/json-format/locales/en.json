@@ -1,5 +1,6 @@
 {
   "name": "JSON Formatter",
+  "summary": "Format or minify JSON and locate syntax errors by line and column.",
   "description": "Prettify, minify, and validate JSON with line & column error pinpointing",
   "keywords": "json, prettify, minify, validate, lint",
   "indent2": "2 Spaces",

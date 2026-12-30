@@ -73,7 +73,12 @@
     }, 'image/png');
   }
 
+  let decodeId = 0;
+
   async function runDecodeOnBlob(blob: Blob, label: string) {
+    const id = ++decodeId;
+    decoding = false;
+    sourceName = '';
     decodeError = '';
     decodedResult = null;
     if (blob.size > MAX_QR_IMAGE_BYTES) {
@@ -86,17 +91,20 @@
     let bmp: ImageBitmap | null = null;
     try {
       bmp = await createImageBitmap(blob);
+      if (id !== decodeId) return;
       const res = await decodeQrFromImageBitmap(bmp);
+      if (id !== decodeId) return;
       if (res) {
         decodedResult = res;
       } else {
         decodeError = t('errNoQrFound', undefined, NS);
       }
     } catch {
+      if (id !== decodeId) return;
       decodeError = t('errDecodeImageFailed', undefined, NS);
     } finally {
       bmp?.close();
-      decoding = false;
+      if (id === decodeId) decoding = false;
     }
   }
 
@@ -104,11 +112,19 @@
     const canvas = renderCurrentQrCanvas();
     if (!canvas) return;
     mode = 'decode';
+    const id = ++decodeId;
+    decodedResult = null;
+    decodeError = sourceName = '';
+    decoding = true;
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((b) => resolve(b), 'image/png')
     );
+    if (id !== decodeId) return;
     if (blob) {
       await runDecodeOnBlob(blob, 'pikbay-qrcode.png');
+    } else {
+      decoding = false;
+      decodeError = t('errDecodeImageFailed', undefined, NS);
     }
   }
 
@@ -165,6 +181,10 @@
     <Segmented
       size="sm"
       bind:value={mode}
+      onchange={() => {
+        decodeId++;
+        decoding = false;
+      }}
       ariaLabel={t('modeAria', undefined, NS)}
       options={[
         { value: 'generate', label: t('modeGenerate', undefined, NS) },
@@ -282,7 +302,6 @@
         />
         <div class="qr-dropzone__info">
           <strong>{t('decodeDropTitle', undefined, NS)}</strong>
-          <span>{t('decodeDropSubtitle', undefined, NS)}</span>
         </div>
         <div class="qr-dropzone__btns">
           <Button variant="primary" size="sm" onclick={() => fileInputEl?.click()}>
@@ -380,7 +399,7 @@
   }
 
   .qr-label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -396,7 +415,7 @@
   }
 
   .qr-meta {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -433,7 +452,7 @@
   }
 
   .qr-empty {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     text-align: center;
   }
@@ -462,11 +481,6 @@
   .qr-dropzone__info strong {
     font-size: 0.9375rem;
     color: var(--ink);
-  }
-
-  .qr-dropzone__info span {
-    font-size: 0.78125rem;
-    color: var(--ink-3);
   }
 
   .qr-dropzone__btns {
@@ -499,7 +513,7 @@
   }
 
   .qr-decoded__src {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 

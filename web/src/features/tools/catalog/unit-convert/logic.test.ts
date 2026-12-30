@@ -6,6 +6,13 @@ import {
 } from './logic';
 
 describe('unit-convert logic', () => {
+  it('scales before rounding to bytes and validates separators', () => {
+    expect(convertStorageCapacity('0.0000000001', 'TB')?.exactBytes).toBe(100n);
+    expect(convertStorageCapacity('0.0000000005', 'TB')?.exactBytes).toBe(500n);
+    expect(convertStorageCapacity('1,500', 'B')?.exactBytes).toBe(1500n);
+    expect(convertStorageCapacity('1,5', 'TB')).toBeNull();
+  });
+
   it('converts SI decimal and IEC binary storage capacities accurately with BigInt precision', () => {
     const res16Tb = convertStorageCapacity('16', 'TB');
     expect(res16Tb).not.toBeNull();

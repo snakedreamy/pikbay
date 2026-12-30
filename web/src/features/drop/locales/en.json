@@ -1,18 +1,14 @@
 {
-  "title": "Encrypted Peer Drop",
-  "subtitle": "Real-time 6-digit pairing · Ephemeral X25519 + 256-bit AEAD · Zero server storage",
-  "cipherBadge": "X25519 · ChaCha20-Poly1305",
-  "transportP2p": "WebRTC P2P Direct",
-  "transportRelay": "Zero-Storage WS Relay",
-  "sendBayTitle": "Send Bay",
-  "sendBayNote": "Text, Ctrl+V image, or file",
-  "receiveBayTitle": "Receive Bay",
-  "receiveBayNote": "Single-attempt 6-digit code",
+  "title": "Peer Drop",
+  "cipherBadge": "End-to-end encrypted",
+  "transportP2p": "Direct",
+  "transportRelay": "Encrypted relay",
+  "sendBayTitle": "Send",
+  "receiveBayTitle": "Receive",
   "modeText": "Text",
   "modeFile": "File",
-  "textLabel": "Plaintext or Snippet (Encrypted in Browser)",
-  "textPlaceholder": "Type or paste text here, press Ctrl+V to paste a screenshot, or drag & drop any file…",
-  "dropHint": "Drop file anywhere in this bay or paste screenshot (Ctrl+V)",
+  "textLabel": "Text",
+  "textPlaceholder": "Type text, paste a screenshot or drop a file",
   "pickFile": "Choose File",
   "removeFile": "Clear File",
   "generateCode": "Generate 6-Digit Code",
@@ -38,8 +34,7 @@
   "saveFile": "Save File",
   "receivedTextLabel": "Verified Decrypted Text",
   "receivedFileLabel": "Verified Decrypted File",
-  "receiveIdleTitle": "Generate a code on the sending device",
-  "receiveIdleReason": "Type or paste the 6 digits above to establish an end-to-end encrypted link automatically. Wrong codes burn the room on the first attempt.",
+  "receiveIdleReason": "You have one attempt. Pasting a code pairs immediately.",
   "receiveStatus": {
     "connecting": "Connecting to pairing room…",
     "verifying": "Confirming mutual PIN MAC…",
@@ -60,6 +55,7 @@
     "peer_disconnected": "Peer disconnected before transfer completed; room destroyed.",
     "aborted": "Session aborted by peer; pairing code destroyed.",
     "unauthorized": "Authentication required; please sign in again.",
-    "network_error": "WebSocket connection interrupted."
+    "network_error": "WebSocket connection interrupted.",
+    "assembly_failed": "Could not assemble the data on this device. Free some space and try again."
   }
 }

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { calculateSubnet, formatIpv6Compressed, parseIpv6 } from './logic';
 
 describe('subnet CIDR logic', () => {
+  it('does not classify special or mapped addresses as public unicast', () => {
+    expect(calculateSubnet('255.255.255.255')?.scope).toBe('broadcast');
+    expect(calculateSubnet('198.19.255.255')?.scope).toBe('benchmark');
+    expect(calculateSubnet('198.20.0.1')?.scope).toBe('global');
+    expect(calculateSubnet('::ffff:127.0.0.1')?.scope).toBe('loopback');
+  });
+
   it('calculates IPv4 /22 boundaries, netmask, wildcard, and usable hosts', () => {
     const res = calculateSubnet('10.24.8.15/22');
     expect(res).not.toBeNull();

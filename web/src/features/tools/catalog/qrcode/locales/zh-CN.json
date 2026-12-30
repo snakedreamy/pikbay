@@ -1,5 +1,6 @@
 {
   "name": "二维码生成与识别",
+  "summary": "将文本或网址转换为二维码，也可识别图片和截图中的二维码。",
   "description": "纯浏览器本地生成 UTF-8 二维码（SVG / PNG 导出），并支持拖拽图片或 Ctrl+V 粘贴截图离线解码识别",
   "keywords": "二维码, 扫码, 识别, 解码, qr, qrcode, svg, png, wifi, totp",
   "modeAria": "二维码工具模式",
@@ -16,8 +17,7 @@
   "downloadSvg": "导出 SVG",
   "downloadPng": "导出 PNG",
   "tooLong": "输入数据超出二维码最大容量（Version 40），请精简内容或调低容错级别",
-  "decodeDropTitle": "拖拽二维码图片至此，或按 Ctrl+V 粘贴剪贴板截图",
-  "decodeDropSubtitle": "内置 GF(256) Reed-Solomon 纠错解码引擎，兼容深色反相二维码，零网络上传",
+  "decodeDropTitle": "拖入二维码图片或粘贴截图",
   "pickQrImageBtn": "选择二维码图片",
   "decodingBusy": "正在本地定位矩阵并执行 Reed-Solomon 纠错解码…",
   "decodeSuccessBadge": "离线解码成功",

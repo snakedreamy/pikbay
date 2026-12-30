@@ -1,5 +1,6 @@
 {
   "name": "Bcrypt 哈希与校验",
+  "summary": "生成密码哈希，或验证输入的密码是否与已有哈希匹配。",
   "description": "Web Worker 隔离计算 Bcrypt 哈希与口令匹配验证，同步生成 .htpasswd 与 Caddy basic_auth 配置",
   "keywords": "bcrypt, 密码哈希, 校验, htpasswd, caddy, basic_auth, 认证",
   "genSection": "生成 Bcrypt 哈希",
@@ -19,5 +20,6 @@
   "verifyPassLabel": "待验证明文口令",
   "invalidHash": "不是合法的 60 字符 Bcrypt 哈希串",
   "matchOk": "口令匹配通过（成本 {{rounds}} · {{ms}} ms）",
-  "matchFail": "口令不匹配（成本 {{rounds}} · {{ms}} ms）"
+  "matchFail": "口令不匹配（成本 {{rounds}} · {{ms}} ms）",
+  "workerFailed": "计算中断，请重试。"
 }

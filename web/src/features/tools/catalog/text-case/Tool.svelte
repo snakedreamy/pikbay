@@ -16,22 +16,23 @@
   let dragging = $state(false);
   let fileInputEl: HTMLInputElement | undefined = $state();
   let fileReadSeq = 0;
+  let reading = $state(false);
 
   async function handleFile(file: File) {
     const seq = ++fileReadSeq;
     fileError = '';
+    reading = true;
     try {
       const ab = await file.arrayBuffer();
       if (seq !== fileReadSeq) return;
       const inspected = inspectTextFileBytes(file.name, ab);
       loadedFile = inspected;
-      if (!inspected.isBinary) {
-        raw = inspected.text;
-      }
+      raw = inspected.text;
     } catch {
       if (seq !== fileReadSeq) return;
-      loadedFile = null;
       fileError = t('fileReadError', { name: file.name }, NS);
+    } finally {
+      if (seq === fileReadSeq) reading = false;
     }
   }
 
@@ -51,6 +52,7 @@
 
   function clearAll() {
     fileReadSeq += 1;
+    reading = false;
     fileError = '';
     raw = '';
     loadedFile = null;
@@ -58,7 +60,7 @@
 
   const stats = $derived(computeTextStats(raw));
   const cases = $derived(convertAllCases(raw));
-  const caseEntries = $derived(Object.entries(cases));
+  const caseEntries = $derived(Object.entries(cases).filter(([, value]) => value));
 
   const eolText = $derived.by(() => {
     if (stats.lineEnding === 'none') return t('eolNone', undefined, NS);
@@ -67,7 +69,6 @@
   });
 
   const readingText = $derived.by(() => {
-    if (stats.readingSeconds <= 0) return t('readZero', undefined, NS);
     if (stats.readingSeconds < 60) {
       return t('readSec', { sec: stats.readingSeconds }, NS);
     }
@@ -101,7 +102,6 @@
     <div class="tc-bar">
       <div class="tc-bar__left">
         <label class="tc-bar__label" for="pk-tc-input">{t('inputLabel', undefined, NS)}</label>
-        <span class="tc-bar__hint">{t('dropHint', undefined, NS)}</span>
       </div>
       <div class="tc-bar__actions">
         {#if loadedFile && !loadedFile.isBinary}
@@ -144,11 +144,13 @@
 
     <TextArea
       id="pk-tc-input"
+      placeholder={t('dropHint', undefined, NS)}
       bind:value={raw}
       rows={5}
       mono
       oninput={() => {
         fileReadSeq += 1;
+        reading = false;
         fileError = '';
         if (loadedFile) loadedFile = null;
       }}
@@ -156,102 +158,121 @@
   </div>
 
   <!-- Primary 4-column readout deck -->
-  <div class="tc-primary-grid" data-testid="tc-primary-stats">
-    <div class="glass tc-stat">
-      <span class="tc-stat__label">{t('statGraphemes', undefined, NS)}</span>
-      <strong class="tc-stat__val mono">{stats.graphemes}</strong>
-      <span class="tc-stat__sub mono">{t('subCodePoints', { count: stats.chars }, NS)}</span>
+  {#if raw && !fileError && !reading}
+    <div class="tc-primary-grid" data-testid="tc-primary-stats">
+      <div class="glass tc-stat">
+        <span class="tc-stat__label">{t('statGraphemes', undefined, NS)}</span>
+        <strong class="tc-stat__val mono">{stats.graphemes}</strong>
+        <span class="tc-stat__sub mono">{t('subCodePoints', { count: stats.chars }, NS)}</span>
+      </div>
+
+      <div class="glass tc-stat">
+        <span class="tc-stat__label">{t('statBytes', undefined, NS)}</span>
+        <strong class="tc-stat__val mono">{stats.utf8Bytes}</strong>
+        <span class="tc-stat__sub mono">{t('subUtf16', { count: stats.utf16Units }, NS)}</span>
+      </div>
+
+      <div class="glass tc-stat">
+        <span class="tc-stat__label">{t('statWords', undefined, NS)}</span>
+        <strong class="tc-stat__val mono">{stats.words}</strong>
+        <span class="tc-stat__sub mono">
+          {[stats.latinWords && t('latinWords', { count: stats.latinWords }, NS), stats.cjkChars && t('cjkChars', { count: stats.cjkChars }, NS)].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+
+      <div class="glass tc-stat">
+        <span class="tc-stat__label">{t('statLines', undefined, NS)}</span>
+        <strong class="tc-stat__val mono">{stats.lines}</strong>
+        <span class="tc-stat__sub mono">
+          {t('subLinesBreakdown', { nonEmpty: stats.nonEmptyLines, eol: eolText }, NS)}
+        </span>
+      </div>
     </div>
 
-    <div class="glass tc-stat">
-      <span class="tc-stat__label">{t('statBytes', undefined, NS)}</span>
-      <strong class="tc-stat__val mono">{stats.utf8Bytes}</strong>
-      <span class="tc-stat__sub mono">{t('subUtf16', { count: stats.utf16Units }, NS)}</span>
-    </div>
-
-    <div class="glass tc-stat">
-      <span class="tc-stat__label">{t('statWords', undefined, NS)}</span>
-      <strong class="tc-stat__val mono">{stats.words}</strong>
-      <span class="tc-stat__sub mono">
-        {t('subWordsBreakdown', { latin: stats.latinWords, cjk: stats.cjkChars }, NS)}
-      </span>
-    </div>
-
-    <div class="glass tc-stat">
-      <span class="tc-stat__label">{t('statLines', undefined, NS)}</span>
-      <strong class="tc-stat__val mono">{stats.lines}</strong>
-      <span class="tc-stat__sub mono">
-        {t('subLinesBreakdown', { nonEmpty: stats.nonEmptyLines, eol: eolText }, NS)}
-      </span>
-    </div>
-  </div>
-
-  <!-- Secondary 4x2 structural & reading breakdown -->
-  <div class="tc-section">
-    <span class="tc-heading">{t('compositionHeading', undefined, NS)}</span>
-    <div class="tc-detail-grid">
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statNoSpace', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.charsNoSpaces}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statWhitespace', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.whitespace}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statDigits', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.digits}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statPunctuation', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.punctuation}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statParagraphs', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.paragraphs}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statSentences', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.sentences}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statLineSpan', undefined, NS)}</span>
-        <strong class="tc-kv__val mono">{stats.maxLineLength} / {stats.avgLineLength}</strong>
-      </div>
-      <div class="glass tc-kv">
-        <span class="tc-kv__key">{t('statReadingTime', undefined, NS)}</span>
-        <strong class="tc-kv__val tc-kv__val--mint mono">{readingText}</strong>
-      </div>
-    </div>
-  </div>
-
-  {#if stats.topTokens.length > 0}
-    <div class="tc-section">
-      <span class="tc-heading">{t('freqHeading', undefined, NS)}</span>
-      <div class="tc-freq-grid">
-        {#each stats.topTokens as item, idx (item.token)}
-          <div class="glass tc-freq-chip">
-            <span class="tc-freq-chip__rank mono">#{idx + 1}</span>
-            <code class="tc-freq-chip__token mono">{item.token}</code>
-            <span class="tc-freq-chip__meta mono">{item.count}× · {item.percent}%</span>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  <div class="tc-section">
-    <span class="tc-heading">{t('casesLabel', undefined, NS)}</span>
-    <div class="tc-grid">
-      {#each caseEntries as [label, val] (label)}
-        <div class="glass tc-row">
-          <span class="tc-row__key mono">{label}</span>
-          <code class="tc-row__val mono">{val || '∅'}</code>
-          <CopyButton text={val} />
+    {#if caseEntries.length}
+      <div class="tc-section">
+        <span class="tc-heading">{t('casesLabel', undefined, NS)}</span>
+        <div class="tc-grid">
+          {#each caseEntries as [label, val] (label)}
+            <div class="glass tc-row">
+              <span class="tc-row__key mono">{label}</span>
+              <code class="tc-row__val mono">{val}</code>
+              <CopyButton text={val} />
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
-  </div>
+      </div>
+    {/if}
+
+    {#if stats.topTokens.length > 0}
+      <div class="tc-section">
+        <span class="tc-heading">{t('freqHeading', undefined, NS)}</span>
+        <div class="tc-freq-grid">
+          {#each stats.topTokens as item, idx (item.token)}
+            <div class="glass tc-freq-chip">
+              <span class="tc-freq-chip__rank mono">#{idx + 1}</span>
+              <code class="tc-freq-chip__token mono">{item.token}</code>
+              <span class="tc-freq-chip__meta mono">{item.count}× · {item.percent}%</span>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
+    <details>
+      <summary class="tc-heading">{t('compositionHeading', undefined, NS)}</summary>
+      <div class="tc-detail-grid">
+        {#if stats.charsNoSpaces}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statNoSpace', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.charsNoSpaces}</strong>
+          </div>
+        {/if}
+        {#if stats.whitespace}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statWhitespace', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.whitespace}</strong>
+          </div>
+        {/if}
+        {#if stats.digits}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statDigits', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.digits}</strong>
+          </div>
+        {/if}
+        {#if stats.punctuation}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statPunctuation', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.punctuation}</strong>
+          </div>
+        {/if}
+        {#if stats.paragraphs}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statParagraphs', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.paragraphs}</strong>
+          </div>
+        {/if}
+        {#if stats.sentences}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statSentences', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.sentences}</strong>
+          </div>
+        {/if}
+        {#if stats.maxLineLength}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statLineSpan', undefined, NS)}</span>
+            <strong class="tc-kv__val mono">{stats.maxLineLength} / {stats.avgLineLength}</strong>
+          </div>
+        {/if}
+        {#if stats.readingSeconds}
+          <div class="glass tc-kv">
+            <span class="tc-kv__key">{t('statReadingTime', undefined, NS)}</span>
+            <strong class="tc-kv__val tc-kv__val--mint mono">{readingText}</strong>
+          </div>
+        {/if}
+      </div>
+    </details>
+  {/if}
 </div>
 
 <style>
@@ -289,14 +310,9 @@
   }
 
   .tc-bar__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink);
-  }
-
-  .tc-bar__hint {
-    font-size: 0.75rem;
-    color: var(--ink-3);
   }
 
   .tc-bar__actions {
@@ -307,7 +323,7 @@
 
   .tc-file-pill {
     padding: 0.25rem 0.5625rem;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--mint);
     max-width: 16rem;
     overflow: hidden;
@@ -320,7 +336,7 @@
     display: flex;
     align-items: center;
     gap: 0.5625rem;
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--amber);
   }
 
@@ -338,7 +354,7 @@
   }
 
   .tc-stat__label {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -350,7 +366,7 @@
   }
 
   .tc-stat__sub {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -364,12 +380,15 @@
   }
 
   .tc-heading {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
 
+  summary { cursor: pointer; }
+
   .tc-detail-grid {
+    margin-top: 0.625rem;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.5rem;
@@ -384,7 +403,7 @@
   }
 
   .tc-kv__key {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -392,7 +411,7 @@
   }
 
   .tc-kv__val {
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     font-weight: 650;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
@@ -418,12 +437,12 @@
   }
 
   .tc-freq-chip__rank {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
   .tc-freq-chip__token {
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--mint);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -431,7 +450,7 @@
   }
 
   .tc-freq-chip__meta {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
@@ -451,12 +470,12 @@
   }
 
   .tc-row__key {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
   .tc-row__val {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--mint);
     overflow: hidden;
     text-overflow: ellipsis;

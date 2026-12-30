@@ -1,5 +1,6 @@
 {
   "name": "Cron Expression Parser",
+  "summary": "Explain a schedule and list upcoming runs in local time.",
   "description": "Parse 5-field & 6-field Cron schedules into human summaries and compute upcoming local-timezone run times",
   "keywords": "cron, crontab, schedule, timer, interval, next run",
   "inputLabel": "Cron Expression (5 or 6 fields)",

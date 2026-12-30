@@ -77,14 +77,58 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
     });
 
     await page.goto('/tools', { waitUntil: 'networkidle' });
-    await expect(page.locator('.tool-card')).toHaveCount(30);
+    await expect(page.locator('.tool-card')).toHaveCount(ALL_TOOL_IDS.length);
+    await expect(page.locator('.tool-card__badge')).toHaveCount(ALL_TOOL_IDS.length);
+    const timestamp = page.locator('.tool-card').filter({
+      has: page.locator('a[href="/tools/timestamp"]'),
+    });
+    await expect(timestamp.locator('.tool-card__badge')).toHaveText('Epoch');
+    const summaries = page.locator('.tool-card__summary');
+    await expect(summaries).toHaveCount(ALL_TOOL_IDS.length);
+    const localeSelect = page.locator('select[name="ui-locale"]');
+    for (const locale of ['zh-CN', 'en']) {
+      await localeSelect.selectOption(locale);
+      const lines = await summaries.allInnerTexts();
+      expect(new Set(lines).size).toBe(ALL_TOOL_IDS.length);
+      for (const line of lines) {
+        expect(line).toMatch(locale === 'zh-CN' ? /\p{Script=Han}/u : /[a-z]/i);
+        expect(line).not.toBe('summary');
+      }
+      // Check the layout rather than imposing a character limit on translations.
+      await page.evaluate(() => document.fonts.ready);
+      const layoutIssues = await summaries.evaluateAll((items) => {
+        const muted = getComputedStyle(document.querySelector('.tools-group__count')!).color;
+        return items.filter((item) => {
+          const card = item.parentElement!;
+          const icon = card.querySelector('.tool-card__icon')!.getBoundingClientRect();
+          const badge = card.querySelector('.tool-card__badge')!;
+          const link = card.querySelector('a')!;
+          const summaryStyle = getComputedStyle(item);
+          const badgeStyle = getComputedStyle(badge);
+          return (
+            Math.abs(card.getBoundingClientRect().height - 129.5) > 1 ||
+            (link.scrollWidth > link.clientWidth && link.title !== link.textContent) ||
+            !badge.textContent?.trim() || !badge.clientHeight || badge.scrollWidth > badge.clientWidth ||
+            badge.getBoundingClientRect().top < link.getBoundingClientRect().bottom ||
+            item.getBoundingClientRect().top < icon.bottom ||
+            badgeStyle.fontSize !== '11px' || summaryStyle.fontSize !== '13px' ||
+            badgeStyle.color !== muted || summaryStyle.color !== muted ||
+            item.scrollHeight > Math.ceil(2 * parseFloat(summaryStyle.lineHeight)) ||
+            item.scrollWidth > item.clientWidth
+          );
+        }).map((item) => item.id);
+      });
+      expect(layoutIssues).toEqual([]);
+    }
 
     // Verify favorite star toggle and "Starred only" filter (`pikbay:v1:favorite-tools`)
     const firstStar = page.locator('.tool-card__star').first();
     await firstStar.click();
     await expect(page.locator('.tools-group').first()).toContainText('★');
+    const firstLink = page.locator('.tool-card__link').first();
+    await expect(firstLink).toHaveAccessibleDescription(await summaries.first().innerText());
 
-    // Visit all 26 lazy-loaded tool workbenches to verify computation, bilingual switching, and strict CSP
+    // Visit all lazy-loaded tool workbenches to verify computation, bilingual switching, and strict CSP
     for (const id of ALL_TOOL_IDS) {
       await page.goto(`/tools/${id}`, { waitUntil: 'networkidle' });
       await expect(page.locator('.wb-shell')).toBeVisible();
@@ -139,18 +183,26 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
         await expect(page.getByTestId('cert-inspector-bench')).toBeVisible();
         await expect(page.getByTestId('ci-primary-cn')).toContainText('pikbay');
         await expect(page.getByTestId('ci-san-chip').first()).toBeVisible();
+        await page.locator('.ci-bench summary').click();
         await expect(page.getByTestId('ci-sha256-fp')).toContainText(
           /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/
         );
       } else if (id === 'image-studio') {
         await expect(page.getByTestId('image-studio-bench')).toBeVisible();
+        const panel = page.getByTestId('image-privacy-panel');
+        await expect(panel).toHaveCount(0);
+        await page.getByRole('button', { name: /View example|查看示例/ }).click();
+        await expect(panel).toContainText(/Location|位置/);
+        await expect(panel).not.toContainText('SN-PKB');
+        await panel.getByRole('button', { name: /Source details|原图详情/ }).click();
         await expect(page.getByTestId('image-privacy-panel')).toContainText(/31\.2304/);
         await expect(page.getByTestId('image-privacy-panel')).toContainText('SN-PKB-2026-9941');
         await expect(page.getByTestId('image-embedded-thumb')).toBeVisible();
         await expect(page.getByTestId('image-output-stats')).toBeVisible({ timeout: 15_000 });
         await page
-          .getByRole('button', { name: /Scrub In-Memory|内存无损剥离并重检/i })
+          .getByRole('button', { name: /Clear & recheck|清除并重检/i })
           .click();
+        await expect(panel).not.toContainText('SN-PKB');
         await expect(page.getByTestId('image-embedded-thumb')).toHaveCount(0);
       } else if (id === 'image-upscale') {
         await expect(page.getByRole('radio', { name: '16×' })).toBeVisible();
@@ -165,7 +217,6 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
     }
 
     // Switch locales on the Image Super-Resolution Upscaler workbench and confirm reactive translation updates without missing keys
-    const localeSelect = page.locator('select[name="ui-locale"]');
     await localeSelect.selectOption('zh-CN');
     await expect(page.locator('.wb-shell__head h2')).toHaveText('图片超分放大');
     await localeSelect.selectOption('en');
@@ -191,4 +242,29 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
     expect(cspViolations).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+});
+
+test('keeps the mobile editor in reach and the help text available without a mouse', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto('/tools/image-studio');
+    await page.locator('select[name=ui-locale]').selectOption('zh-CN');
+    const help = page.getByRole('button', { name: '工具说明' });
+    await help.tap();
+    await expect(page.getByRole('tooltip')).toBeVisible();
+    await help.tap();
+    await expect(page.getByRole('tooltip')).toBeHidden();
+    await page.getByRole('button', { name: '查看示例' }).click();
+    await expect(page.locator('.is-canvas')).toBeInViewport();
+    for (const path of ['', '/device-info', '/unit-convert', '/subnet']) {
+      if (path) {
+        await page.goto(`/tools${path}`);
+        await page.locator('.wb-shell__body > :not(.wb-shell__loading)').first().waitFor();
+      }
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+  } finally {
+    await page.close();
+  }
 });

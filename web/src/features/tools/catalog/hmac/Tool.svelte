@@ -26,6 +26,8 @@
     const a = alg;
     const kf = keyFmt;
     const of = outFmt;
+    output = '';
+    errKey = undefined;
     let stale = false;
     computeHmac(m, s, a, kf, of).then((res) => {
       if (stale) return;
@@ -49,7 +51,7 @@
 <div class="hmac-wrap">
   <Field label={t('secretLabel', undefined, NS)} forId="pk-hmac-key" error={errText}>
     <Input
-      id="pk-hmac-key"
+      id="pk-hmac-key" type="password"
       bind:value={secret}
       placeholder={t('errEmptyKey', undefined, NS)}
       mono

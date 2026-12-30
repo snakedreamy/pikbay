@@ -1,5 +1,6 @@
 {
   "name": "HMAC Generator",
+  "summary": "Sign a message or API request with a secret key.",
   "description": "Compute keyed-hash message authentication codes with SHA-1/256/384/512",
   "keywords": "hmac, signature, mac, sha256, sha512",
   "secretLabel": "Secret Key",

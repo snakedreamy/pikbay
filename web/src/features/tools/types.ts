@@ -12,13 +12,3 @@ export interface ToolMeta {
   badge: string;
   load: () => Promise<{ default: Component }>;
 }
-
-export interface ToolSummary {
-  id: string;
-  category: ToolCategory;
-  order: number;
-  icon: IconName;
-  badge: string;
-  name: string;
-  description: string;
-}

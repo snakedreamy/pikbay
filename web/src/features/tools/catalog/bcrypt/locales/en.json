@@ -1,5 +1,6 @@
 {
   "name": "Bcrypt Hash & Verifier",
+  "summary": "Hash a password or check it against an existing hash.",
   "description": "Worker-isolated Bcrypt hash generator, verifier, and HTTP Basic Auth / Caddy basic_auth builder",
   "keywords": "bcrypt, password, hash, verify, htpasswd, caddy, basic_auth, eksblowfish",
   "genSection": "Generate Bcrypt Hash",
@@ -19,5 +20,6 @@
   "verifyPassLabel": "Candidate Password",
   "invalidHash": "Invalid 60-character Bcrypt hash string",
   "matchOk": "Password Matches (cost {{rounds}} · {{ms}} ms)",
-  "matchFail": "Password Does Not Match (cost {{rounds}} · {{ms}} ms)"
+  "matchFail": "Password Does Not Match (cost {{rounds}} · {{ms}} ms)",
+  "workerFailed": "Calculation interrupted. Try again."
 }

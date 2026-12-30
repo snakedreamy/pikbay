@@ -1,5 +1,6 @@
 {
   "name": "UUID v4 / v7 Generator",
+  "summary": "Generate random UUIDs or IDs sortable by creation time.",
   "description": "Batch generate random UUIDv4 and time-sortable RFC 9562 UUIDv7 identifiers",
   "keywords": "uuid, guid, v4, v7, rfc9562, id",
   "verV7": "UUID v7 (Sortable)",

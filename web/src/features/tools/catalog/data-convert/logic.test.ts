@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { convertStructuredData, detectDataFormat } from './logic';
 
 describe('Three-way YAML <-> JSON <-> TOML converter & line/column validator', () => {
+  it('recovers exact TOML scientific integers and refuses lossy fractional conversions', () => {
+    const converted = convertStructuredData(`field = [9007199254740993.0, {id=9.007199254740993e15}]
+text = """example = 1e-500""" # 9007199254740993.5
+when = 1979-05-27T07:32:00.999Z`, 'toml', 'json');
+    expect(converted.ok).toBe(true);
+    if (converted.ok) {
+      expect(converted.output.match(/9007199254740993/g)).toHaveLength(2);
+      expect(converted.output).toContain('example = 1e-500');
+    }
+    for (const raw of ['1e-500', '1.234567890123456789', '1e400']) {
+      expect(convertStructuredData(`val = ${raw}`, 'toml', 'json').ok).toBe(false);
+    }
+  });
+
   it('converts TOML -> YAML -> JSON -> TOML losslessly on structured config tables', () => {
     const sampleToml = `version = 1
 
@@ -114,6 +128,9 @@ code_ttl_seconds = 180`;
     // Non-integer decimal exceeding IEEE-754 double precision must fail instead of silently rounding
     expect(convertStructuredData('{"frac": 9007199254740993.5}', 'json', 'yaml').ok).toBe(false);
     expect(convertStructuredData('frac: 9007199254740993.5\n', 'yaml', 'json').ok).toBe(false);
+
+    expect(convertStructuredData('{"tiny": 1e-9007199254740993}', 'json', 'toml').ok).toBe(false);
+    expect(convertStructuredData('tiny = 1e-9007199254740993', 'toml', 'json').ok).toBe(false);
 
     // Unresolved custom YAML tags (`!Ref`) must fail explicitly instead of silently stripping tag semantics
     expect(convertStructuredData('vpc_id: !Ref MainVpc\n', 'yaml', 'json').ok).toBe(false);

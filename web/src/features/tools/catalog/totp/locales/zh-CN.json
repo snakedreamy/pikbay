@@ -1,5 +1,6 @@
 {
   "name": "TOTP 动态口令",
+  "summary": "根据密钥或验证器链接生成动态验证码，显示剩余有效时间。",
   "description": "RFC 6238 双因素动态验证码生成，支持 Base32 密钥与 otpauth:// 链接解析（纯内存零留存）",
   "keywords": "totp, 动态口令, 二步验证, 2fa, mfa, 验证码, otpauth, base32",
   "secretLabel": "Base32 密钥或 otpauth:// 链接（绝不落盘存储）",

@@ -1,6 +1,5 @@
 {
   "title": "Local Toolbox",
-  "subtitle": "{{count}} tools · 100% in-browser compute · Press / to jump to any tool",
   "filterCategoryAria": "Filter by tool category",
   "allCategories": "All Categories ({{count}})",
   "categoryOption": "{{label}} ({{count}})",
@@ -17,7 +16,7 @@
   "unknownToolTitle": "Tool Not Found",
   "unknownToolReason": "No local tool with ID “{{id}}” is registered.",
   "emptyFavTitle": "No Starred Tools",
-  "emptyFavReason": "Click the star on any tool card to pin it at the top.",
+  "emptyFavReason": "Use the star beside a tool name to save it here.",
   "categories": {
     "encoding": "Encoding & Codec",
     "crypto": "Crypto & Hash",
@@ -29,5 +28,7 @@
     "web": "Web & HTTP",
     "math": "Base & Math",
     "media": "Graphics & Media"
-  }
+  },
+  "about": "About this tool",
+  "starred": "Starred"
 }

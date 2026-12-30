@@ -51,7 +51,7 @@
   }
 
   .pk-textarea.mono {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
   }
 
   .pk-textarea[aria-invalid='true'] {

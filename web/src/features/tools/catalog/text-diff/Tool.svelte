@@ -25,13 +25,15 @@
 
   let leftPickerEl: HTMLInputElement | undefined = $state();
   let rightPickerEl: HTMLInputElement | undefined = $state();
-  let fileError = $state('');
+  const reading = $state({ left: false, right: false });
+  const fileErrors = $state({ left: '', right: '' });
   let leftReadSeq = 0;
   let rightReadSeq = 0;
 
   async function loadSideFile(side: 'left' | 'right', file: File) {
     const seq = side === 'left' ? ++leftReadSeq : ++rightReadSeq;
-    fileError = '';
+    reading[side] = true;
+    fileErrors[side] = '';
     try {
       const ab = await file.arrayBuffer();
       const inspected = await inspectDiffFileBytes(file.name, ab);
@@ -39,25 +41,30 @@
       if (seq !== activeSeq) return;
       if (side === 'left') {
         leftFile = inspected;
-        if (!inspected.isBinary) left = inspected.text;
+        left = inspected.text;
       } else {
         rightFile = inspected;
-        if (!inspected.isBinary) right = inspected.text;
+        right = inspected.text;
       }
     } catch {
       const activeSeq = side === 'left' ? leftReadSeq : rightReadSeq;
       if (seq !== activeSeq) return;
-      fileError = t('fileReadError', { name: file.name }, NS);
+      fileErrors[side] = t('fileReadError', { name: file.name }, NS);
+    } finally {
+      if (seq === (side === 'left' ? leftReadSeq : rightReadSeq)) reading[side] = false;
     }
   }
 
   function clearSideFile(side: 'left' | 'right') {
-    fileError = '';
+    fileErrors[side] = '';
+    reading[side] = false;
     if (side === 'left') {
       leftReadSeq += 1;
+      left = '';
       leftFile = null;
     } else {
       rightReadSeq += 1;
+      right = '';
       rightFile = null;
     }
   }
@@ -133,8 +140,6 @@
               <Icon name="x" size="xs" />
               <span>{t('common.clear')}</span>
             </Button>
-          {:else}
-            <span class="df-pane__hint">{t('dropHint', undefined, NS)}</span>
           {/if}
           <Button variant="secondary" size="sm" onclick={() => leftPickerEl?.click()}>
             <Icon name="upload" size="xs" />
@@ -147,11 +152,13 @@
         <TextArea
           id="pk-df-left"
           bind:value={left}
+          placeholder={t('dropHint', undefined, NS)}
           rows={6}
           mono
           oninput={() => {
             leftReadSeq += 1;
-            fileError = '';
+            reading.left = false;
+            fileErrors.left = '';
             if (leftFile) leftFile = null;
           }}
         />
@@ -182,8 +189,6 @@
               <Icon name="x" size="xs" />
               <span>{t('common.clear')}</span>
             </Button>
-          {:else}
-            <span class="df-pane__hint">{t('dropHint', undefined, NS)}</span>
           {/if}
           <Button variant="secondary" size="sm" onclick={() => rightPickerEl?.click()}>
             <Icon name="upload" size="xs" />
@@ -196,11 +201,13 @@
         <TextArea
           id="pk-df-right"
           bind:value={right}
+          placeholder={t('dropHint', undefined, NS)}
           rows={6}
           mono
           oninput={() => {
             rightReadSeq += 1;
-            fileError = '';
+            reading.right = false;
+            fileErrors.right = '';
             if (rightFile) rightFile = null;
           }}
         />
@@ -208,15 +215,15 @@
     </div>
   </div>
 
-  {#if fileError}
+  {#if fileErrors.left || fileErrors.right}
     <div class="glass df-binary" role="alert">
       <div class="df-binary__head">
-        <Badge tone="danger" dot>{fileError}</Badge>
+        <Badge tone="danger" dot>{[fileErrors.left, fileErrors.right].filter(Boolean).join(' · ')}</Badge>
       </div>
     </div>
-  {/if}
-
-  {#if binaryMode}
+  {:else if reading.left || reading.right}
+    <span role="status">{t('reading', undefined, NS)}</span>
+  {:else if binaryMode}
     <div class="glass df-binary" data-testid="diff-binary-panel">
       <div class="df-binary__head">
         <span class="df-head__label">{t('binaryTitle', undefined, NS)}</span>
@@ -224,7 +231,7 @@
           {#if binaryEqual}
             <Badge tone="success" dot>{t('binaryIdentical', undefined, NS)}</Badge>
           {:else}
-            <Badge tone="warning" dot>{t('binaryDifferent', undefined, NS)}</Badge>
+            <Badge tone="neutral" dot>{t('binaryDifferent', undefined, NS)}</Badge>
           {/if}
         {/if}
       </div>
@@ -271,10 +278,11 @@
           <Badge tone="warning">{t('approximatedNotice', undefined, NS)}</Badge>
         {/if}
         {#if diff.added === 0 && diff.removed === 0}
-          <Badge tone="success" dot>{t('identical', undefined, NS)}</Badge>
+          {@const differentBytes = leftFile && rightFile && !binaryEqual}
+          <Badge tone={differentBytes ? 'neutral' : 'success'} dot>{t(differentBytes ? 'sameTextOnly' : 'identical', undefined, NS)}</Badge>
         {:else}
           <Badge tone="warning">
-            {t('stats', { added: diff.added, removed: diff.removed }, NS)}
+            {[diff.added && t('added', { count: diff.added }, NS), diff.removed && t('removed', { count: diff.removed }, NS)].filter(Boolean).join(' · ')}
           </Badge>
         {/if}
       </div>
@@ -389,7 +397,7 @@
   }
 
   .df-pane__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -401,14 +409,9 @@
     flex-wrap: wrap;
   }
 
-  .df-pane__hint {
-    font-size: 0.75rem;
-    color: var(--ink-3);
-  }
-
   .df-file-pill {
     padding: 0.125rem 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--amber);
     max-width: 15rem;
     overflow: hidden;
@@ -432,7 +435,7 @@
   }
 
   .df-head__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -447,14 +450,14 @@
   .df-view {
     padding: 0.375rem 0;
     overflow-x: auto;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     line-height: 1.55;
   }
 
   .df-collapsed {
     padding: 0.25rem 0.75rem;
     text-align: center;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     background: var(--groove);
     user-select: none;
@@ -502,7 +505,7 @@
 
   .df-line__num {
     color: var(--ink-3);
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     text-align: right;
     padding-right: 0.5rem;
     user-select: none;
@@ -539,7 +542,7 @@
   }
 
   .df-binary__hint {
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -554,13 +557,13 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     word-break: break-all;
   }
 
   .df-binary__card strong {
     color: var(--ink);
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
   }
 
   .df-binary__card span {

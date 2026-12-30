@@ -12,6 +12,7 @@
   $effect(() => {
     const text = input;
     const enc = encoding;
+    digests = null;
     let stale = false;
     computeAllHashes(text, enc).then((res) => {
       if (!stale) digests = res;

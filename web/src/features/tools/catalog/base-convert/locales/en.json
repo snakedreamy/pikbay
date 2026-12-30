@@ -1,5 +1,6 @@
 {
   "name": "Number Base Converter",
+  "summary": "Convert whole numbers between bases 2 and 36.",
   "description": "Arbitrary-precision BigInt radix conversion across binary, octal, decimal, hex, and base 2–36",
   "keywords": "radix, binary, hex, octal, decimal, base36",
   "inputLabel": "Integer Value (underscores allowed)",

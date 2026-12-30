@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSplitDisplayRows,
   buildUnifiedDisplayRows,
-  containsNulByte,
   diffTexts,
   inspectDiffFileBytes,
 } from './logic';
@@ -67,7 +66,8 @@ describe('Myers text & file diff (Unified/Split, collapsible context, whitespace
 
   it('detects NUL-containing binary files and computes exact SHA-256 digests instead of garbled text', async () => {
     const bin = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x0d, 0x0a, 0x1a]);
-    expect(containsNulByte(bin)).toBe(true);
+    const invalid = await inspectDiffFileBytes('non-utf8', new Uint8Array([65, 254, 66]).buffer);
+    expect(invalid.isBinary).toBe(true);
 
     const inspectedA = await inspectDiffFileBytes('logo-a.png', bin.buffer);
     const inspectedB = await inspectDiffFileBytes('logo-b.png', bin.slice().buffer);

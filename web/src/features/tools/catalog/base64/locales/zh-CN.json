@@ -1,5 +1,6 @@
 {
   "name": "Base64 编解码",
+  "summary": "将文本或文件编码为 Base64，也可解码为原始文本或文件。",
   "description": "UTF-8 文本与本地文件标准 / URL-Safe Base64 互转与下载",
   "keywords": "编码, 解码, base64url, utf8",
   "modeEncode": "编码",
@@ -18,5 +19,6 @@
   "bytes_other": "{{count}} 字节",
   "chars_one": "{{count}} 字符",
   "chars_other": "{{count}} 字符",
-  "invalidBase64": "无效的 Base64 序列（若为非文本二进制文件，可直接点击上方“下载解码文件”）"
+  "invalidBase64": "无效的 Base64 序列（若为非文本二进制文件，可直接点击上方“下载解码文件”）",
+  "readError": "无法读取文件。"
 }

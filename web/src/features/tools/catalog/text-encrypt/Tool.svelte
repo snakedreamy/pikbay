@@ -14,10 +14,17 @@
   let busy = $state(false);
   let runSeq = 0;
 
-  async function executeCipher() {
-    const seq = ++runSeq;
-    busy = true;
+  function invalidateResult() {
+    runSeq += 1;
+    busy = false;
+    output = '';
     errorCode = null;
+  }
+
+  async function executeCipher() {
+    invalidateResult();
+    const seq = runSeq;
+    busy = true;
     const res =
       mode === 'encrypt'
         ? await encryptTextWithPassphrase(input, passphrase, Number(kdfRoundsStr) || 210_000)
@@ -35,16 +42,12 @@
   function switchMode(next: string) {
     const target = next === 'decrypt' ? 'decrypt' : 'encrypt';
     if (target === mode) return;
+    const encrypted = target === 'decrypt' && output.startsWith('PKB1.') ? output : '';
+    invalidateResult();
     mode = target;
-    errorCode = null;
-    if (target === 'decrypt' && output.startsWith('PKB1.')) {
-      input = output;
-      output = '';
-      if (passphrase) {
-        void executeCipher();
-      }
-    } else {
-      output = '';
+    if (encrypted) {
+      input = encrypted;
+      if (passphrase) void executeCipher();
     }
   }
 </script>
@@ -68,6 +71,7 @@
           id="pk-te-pass"
           type="password"
           bind:value={passphrase}
+          oninput={invalidateResult}
           placeholder={t('passPlaceholder', undefined, NS)}
           mono
         />
@@ -81,6 +85,7 @@
             name="te-kdf"
             ariaLabel={t('kdfLabel', undefined, NS)}
             bind:value={kdfRoundsStr}
+            onchange={invalidateResult}
             options={[
               { value: '100000', label: '100,000' },
               { value: '210000', label: '210,000 (OWASP)' },
@@ -101,7 +106,7 @@
     forId="pk-te-input"
     error={errorCode ? t(`errors.${errorCode}`, undefined, NS) : undefined}
   >
-    <TextArea id="pk-te-input" bind:value={input} rows={5} mono />
+    <TextArea id="pk-te-input" bind:value={input} rows={5} mono oninput={invalidateResult} />
   </Field>
 
   {#if output}

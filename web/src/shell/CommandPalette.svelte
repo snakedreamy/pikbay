@@ -51,6 +51,7 @@
   $effect(() => {
     void query;
     activeIndex = 0;
+    document.getElementById('palette-results')?.scrollTo(0, 0);
   });
 
   $effect(() => {
@@ -67,7 +68,7 @@
     query = '';
     activeIndex = 0;
     queueMicrotask(() => inputEl?.focus());
-    return () => prevFocus?.focus?.();
+    return () => queueMicrotask(() => prevFocus?.focus?.());
   });
 
   function close() {
@@ -86,6 +87,12 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      inputEl?.focus();
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       close();
@@ -103,7 +110,9 @@
       e.preventDefault();
       const chosen = flatOrdered[activeIndex];
       if (chosen) activateEntry(chosen);
-    }
+      return;
+    } else return;
+    document.getElementById(`palette-item-${activeIndex}`)?.scrollIntoView({ block: 'nearest' });
   }
 </script>
 
@@ -125,18 +134,24 @@
             bind:this={inputEl}
             bind:value={query}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-label={t('palette.title')}
+            aria-controls="palette-results"
+            aria-activedescendant={flatOrdered.length ? `palette-item-${activeIndex}` : undefined}
             class="pk-palette__input"
             placeholder={t('palette.placeholder')}
             autocomplete="off"
             spellcheck="false"
           />
-          <span class="pk-palette__count mono">
-            {t('palette.result', { count: flatOrdered.length })}
-          </span>
+          {#if flatOrdered.length}
+            <span class="pk-palette__count mono">{t('palette.result', { count: flatOrdered.length })}</span>
+          {/if}
         </div>
       </div>
 
-      <div class="pk-palette__results" role="listbox">
+      <div class="pk-palette__results" id="palette-results" role="listbox" aria-label={t('palette.title')}>
         {#if flatOrdered.length === 0}
           <div class="pk-palette__empty">
             <p class="pk-palette__empty-title">{t('palette.emptyTitle')}</p>
@@ -155,32 +170,27 @@
                 <button
                   type="button"
                   role="option"
+                  id={`palette-item-${flatIdx}`}
+                  tabindex="-1"
                   class="pk-palette__item"
                   data-selected={selected ? 'true' : undefined}
                   aria-selected={selected ? 'true' : 'false'}
-                  onmouseenter={() => (activeIndex = flatIdx)}
+                  onmousemove={() => (activeIndex = flatIdx)}
                   onclick={() => activateEntry(item)}
                 >
                   <span class="lamp" data-color={selected ? 'amber' : 'dim'} aria-hidden="true"></span>
                   <span class="pk-palette__item-main">
                     <span class="pk-palette__item-label">{item.labels[locale]}</span>
-                    {#if item.subtitles?.[locale]}
+                    {#if item.external && item.subtitles?.[locale]}
                       <span class="pk-palette__item-sub">{item.subtitles[locale]}</span>
                     {/if}
                   </span>
-                  <span class="pk-palette__item-href mono">{item.href}</span>
                 </button>
               {/each}
             </div>
           {/each}
         {/if}
       </div>
-
-      <footer class="pk-palette__footer mono">
-        <span>{t('palette.hintNavigate')}</span>
-        <span>{t('palette.hintOpen')}</span>
-        <span>{t('palette.hintClose')}</span>
-      </footer>
     </div>
   </div>
 {/if}
@@ -236,12 +246,13 @@
   }
 
   .pk-palette__count {
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
   }
 
   .pk-palette__results {
-    max-height: 20rem;
+    max-height: min(24rem, calc(90dvh - 6rem));
+    overscroll-behavior: contain;
     overflow-y: auto;
     padding: 0.5rem 0;
   }
@@ -252,7 +263,7 @@
 
   .pk-palette__group-title {
     padding: 0.25rem 1rem;
-    font-size: 0.6875rem;
+    font-size: var(--text-sm);
   }
 
   .pk-palette__item {
@@ -284,20 +295,17 @@
   .pk-palette__item-label {
     font-size: 0.875rem;
     font-weight: 500;
+    overflow-wrap: anywhere;
   }
 
   .pk-palette__item-sub {
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .pk-palette__item-href {
-    font-size: 0.75rem;
-    color: var(--mint-dim);
-  }
 
   .pk-palette__empty {
     padding: 1.5rem 1rem;
@@ -310,18 +318,8 @@
   }
   .pk-palette__empty-reason {
     margin-top: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
   }
 
-  .pk-palette__footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 1.5rem;
-    padding: 0.5rem 1rem;
-    border-top: 1px solid var(--hairline);
-    font-size: 0.6875rem;
-    color: var(--ink-3);
-  }
 </style>

@@ -1,5 +1,6 @@
 {
   "name": "Offline Text Encryption",
+  "summary": "Encrypt or decrypt sensitive text locally with a passphrase.",
   "description": "Passphrase-derived PBKDF2-SHA256 + 256-bit AES-GCM text encryption & decryption (works on plain-HTTP LAN)",
   "keywords": "encrypt, decrypt, aes, gcm, pbkdf2, aead, passphrase, secret, cipher",
   "modeEncrypt": "Encrypt",

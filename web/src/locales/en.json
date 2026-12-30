@@ -36,9 +36,6 @@
     "groupNav": "Workspaces",
     "groupTools": "Local Tools",
     "groupBookmarks": "Services",
-    "hintNavigate": "↑↓ Select",
-    "hintOpen": "↵ Open",
-    "hintClose": "Esc Close",
     "result_one": "{{count}} item",
     "result_other": "{{count}} items"
   },
@@ -50,7 +47,9 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "clear": "Clear",
-    "backHome": "Back to Start"
+    "backHome": "Back to Start",
+    "reveal": "Show",
+    "hide": "Hide"
   },
   "placeholders": {
     "notFoundTitle": "404 · Unknown Route",

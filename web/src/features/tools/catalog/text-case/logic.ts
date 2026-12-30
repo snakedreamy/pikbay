@@ -1,3 +1,5 @@
+import { decodeTextFile } from '../../../../lib/text-file';
+
 export type LineEndingKind = 'none' | 'LF' | 'CRLF' | 'CR' | 'mixed';
 
 export interface TokenFrequency {
@@ -206,24 +208,8 @@ export function computeTextStats(text: string, maxTopTokens = 8): TextStats {
 
 export function inspectTextFileBytes(fileName: string, buffer: ArrayBuffer): InspectedTextFile {
   const bytes = new Uint8Array(buffer);
-  const probeLen = Math.min(bytes.byteLength, 8192);
-  for (let i = 0; i < probeLen; i += 1) {
-    if (bytes[i] === 0) {
-      return {
-        fileName,
-        byteLength: bytes.byteLength,
-        isBinary: true,
-        text: '',
-      };
-    }
-  }
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-  return {
-    fileName,
-    byteLength: bytes.byteLength,
-    isBinary: false,
-    text,
-  };
+  const text = decodeTextFile(bytes);
+  return { fileName, byteLength: bytes.length, isBinary: text === null, text: text ?? '' };
 }
 
 export function tokenizeWords(input: string): string[] {

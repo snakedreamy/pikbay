@@ -80,6 +80,7 @@ function buildToolSearchEntries(): SearchEntry[] {
 
     for (const loc of SUPPORTED_LOCALES) {
       kwSet.add(getCategoryLabel(meta.category, loc));
+      kwSet.add(translateWithLocale(loc, 'summary', undefined, ns));
       const rawKw = translateWithLocale(loc, 'keywords', undefined, ns);
       if (rawKw && rawKw !== 'keywords') {
         for (const token of rawKw.split(/[,，]/)) {

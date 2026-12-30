@@ -1,5 +1,6 @@
 {
   "name": "Color Space Converter",
+  "summary": "Convert color values and preview the resulting shade.",
   "description": "Convert between HEX, RGB, HSL, and perceptually uniform OKLCH with live swatch preview",
   "keywords": "color, hex, rgb, hsl, oklch, palette",
   "inputLabel": "Color Value (#f6b032 / rgb(...) / hsl(...) / oklch(...))",

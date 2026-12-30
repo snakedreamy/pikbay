@@ -3,32 +3,18 @@
   import { cssVars } from '../../../../lib/actions/cssVars';
   import { formatBytes, t } from '../../../../lib/i18n/index.svelte';
   import { Badge, Button, CopyButton, Field, Icon, Input, Segmented, Select } from '../../../../ui';
-  import {
-    applyImageEnhancementToRgba,
-    applyRedactionBoxesToRgba,
-    computeImageGeometry,
-    injectDemoGpsExifIntoJpeg,
-    inspectImageMetadata,
-    MAX_CANVAS_PIXELS,
-    MAX_CANVAS_SIDE_PX,
-    MAX_IMAGE_FILE_BYTES,
-    stripImageMetadataLossless,
-    type EnhancementMode,
-    type ExifPrivacyReport,
-    type OutputMimeType,
-    type RedactionBox,
-    type RedactionStyle,
-  } from './logic';
+  import { MAX_IMAGE_FILE_BYTES, type ExifPrivacyReport, type OutputMimeType } from './logic';
+  import { generateMetadata, injectDemoGpsExifIntoJpeg, type SyntheticMetadata } from './exif';
+  import type { EnhancementMode, RedactionBox, RedactionStyle } from './pixels';
+  import type { Job, Reply } from './worker';
 
   const NS = 'tool:image-studio';
+  let sourceFile = $state<Blob>();
+  let sourceFileName = $state('');
+  let profile = $state.raw<SyntheticMetadata>();
+  let metaReport = $state.raw<ExifPrivacyReport>();
 
-  let sourceBytes = $state<Uint8Array | null>(null);
-  let sourceFileName = $state('homelab-slip-gps.jpg');
-  let sourceMimeType = $state('');
-  let sourceBitmap = $state<ImageBitmap | null>(null);
-  let metaReport = $state<ExifPrivacyReport | null>(null);
-
-  let outFormat = $state<OutputMimeType>('image/webp');
+  let outFormat = $state<OutputMimeType>(probeCanvasMimeEncode('image/webp') ? 'image/webp' : 'image/jpeg');
   let qualityStr = $state('84');
   let scalePctStr = $state('100');
   let enhancement = $state<EnhancementMode>('none');
@@ -45,9 +31,12 @@
 
   let dragStart = $state<{ x: number; y: number } | null>(null);
   let dragCurrent = $state<{ x: number; y: number } | null>(null);
-  let supportsAvifEncode = $state(false);
-  let supportsWebpEncode = $state(true);
-  let renderSeq = 0;
+  const supportsAvifEncode = probeCanvasMimeEncode('image/avif');
+  const supportsWebpEncode = probeCanvasMimeEncode('image/webp');
+  let worker: Worker | undefined;
+  let generation = 0;
+  let detailsOpen = $state(false);
+  let inspecting = $state(false);
 
   function probeCanvasMimeEncode(mime: string): boolean {
     if (typeof document === 'undefined') return false;
@@ -77,22 +66,16 @@
   }
 
   onDestroy(() => {
-    sourceBitmap?.close();
+    generation++;
+    worker?.terminate();
   });
 
   function canvasToJpegBytes(canvas: HTMLCanvasElement, quality: number): Promise<Uint8Array> {
-    return new Promise((resolve) => {
-      canvas.toBlob(
-        async (blob) => {
-          if (!blob) {
-            resolve(new Uint8Array(0));
-            return;
-          }
-          resolve(new Uint8Array(await blob.arrayBuffer()));
-        },
-        'image/jpeg',
-        quality
-      );
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error('JPEG encoder unavailable'));
+        blob.arrayBuffer().then((data) => resolve(new Uint8Array(data)), reject);
+      }, 'image/jpeg', quality);
     });
   }
 
@@ -153,7 +136,6 @@
       canvasToJpegBytes(c, 0.92),
       canvasToJpegBytes(tc, 0.78),
     ]);
-    if (mainJpeg.length === 0) return mainJpeg;
     return injectDemoGpsExifIntoJpeg(
       mainJpeg,
       1,
@@ -161,127 +143,122 @@
     );
   }
 
-  async function loadBytes(bytes: Uint8Array, name: string, mimeHint = '') {
+  function invalidate() {
+    generation++;
+    worker?.terminate();
+    worker = undefined;
+    busy = inspecting = false;
     errorMsg = '';
-    if (bytes.length === 0) return;
-    if (bytes.length > MAX_IMAGE_FILE_BYTES) {
-      errorMsg = t('errFileTooLarge', undefined, NS);
-      return;
-    }
-
-    const report = inspectImageMetadata(bytes);
-    let bmp: ImageBitmap | null = null;
-    try {
-      const blob = new Blob([bytes.slice().buffer]);
-      bmp = await createImageBitmap(blob);
-    } catch {
-      errorMsg = t('errDecodeFailed', undefined, NS);
-      return;
-    }
-
-    sourceBitmap?.close();
-    sourceBytes = bytes;
-    sourceFileName = name;
-    sourceMimeType = mimeHint;
-    sourceBitmap = bmp;
-    if (report.width === null || report.height === null) {
-      report.width = bmp.width;
-      report.height = bmp.height;
-      const geom = computeImageGeometry(bmp.width, bmp.height);
-      report.megapixels = geom.megapixels;
-      report.aspectRatio = geom.aspectRatio;
-    }
-    metaReport = report;
-    redactionBoxes = [];
-    void renderProcessedOutput();
+    outputBlob = null;
+    outputDims = null;
+    if (previewCanvas) previewCanvas.width = 0;
   }
 
-  async function loadDemoSample() {
-    const bytes = await buildSyntheticDemoCard();
-    await loadBytes(bytes, 'homelab-slip-gps.jpg', 'image/jpeg');
-  }
-
-  $effect(() => {
-    if (!sourceBytes && typeof document !== 'undefined') {
-      supportsWebpEncode = probeCanvasMimeEncode('image/webp');
-      supportsAvifEncode = probeCanvasMimeEncode('image/avif');
-      if (!supportsWebpEncode && outFormat === 'image/webp') {
-        outFormat = 'image/jpeg';
-      }
-      void loadDemoSample();
-    }
-  });
-
-  async function renderProcessedOutput() {
-    const bmp = sourceBitmap;
-    const canvas = previewCanvas;
-    if (!bmp || !canvas) return;
-
-    const seq = ++renderSeq;
-    const pct = Math.max(5, Math.min(200, Number(scalePctStr) || 100));
-    const targetW = Math.max(1, Math.round((bmp.width * pct) / 100));
-    const targetH = Math.max(1, Math.round((bmp.height * pct) / 100));
-
-    if (
-      targetW > MAX_CANVAS_SIDE_PX ||
-      targetH > MAX_CANVAS_SIDE_PX ||
-      targetW * targetH > MAX_CANVAS_PIXELS
-    ) {
-      errorMsg = t('errResolutionCap', { w: targetW, h: targetH }, NS);
-      return;
-    }
-
-    errorMsg = '';
+  function startJob(job: Job) {
+    const id = generation;
     busy = true;
-
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) {
-      busy = false;
-      return;
+    inspecting = job.action === 'inspect' || job.action === 'scrub';
+    const fail = (message: string) => {
+      if (id !== generation) return;
+      worker?.terminate();
+      worker = undefined;
+      busy = inspecting = false;
+      errorMsg = message;
+    };
+    try {
+      worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      worker.onerror = () => fail(t('errDecodeFailed', undefined, NS));
+      worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+        if (id !== generation) {
+          if (data.type === 'result') data.preview?.close();
+          return;
+        }
+        worker = undefined;
+        busy = inspecting = false;
+        if (data.type === 'error') return fail(t(data.key, data.params, NS));
+        if (data.type === 'inspection') {
+          sourceFile = data.file;
+          metaReport = data.report;
+          if (job.action === 'scrub') profile = undefined;
+          renderProcessedOutput();
+          return;
+        }
+        if (!data.preview) {
+          triggerDownload(data.blob);
+          return;
+        }
+        const bmp = data.preview;
+        try {
+          if (!previewCanvas) throw new Error('Missing canvas');
+          previewCanvas.width = bmp.width;
+          previewCanvas.height = bmp.height;
+          const ctx = previewCanvas.getContext('2d');
+          if (!ctx || ctx.isContextLost()) throw new Error('Canvas unavailable');
+          ctx.drawImage(bmp, 0, 0);
+          outputDims = { w: bmp.width, h: bmp.height };
+          outputBlob = data.blob;
+        } catch {
+          fail(t('errDecodeFailed', undefined, NS));
+        } finally {
+          bmp.close();
+        }
+      };
+      worker.postMessage(job);
+    } catch {
+      fail(t('errDecodeFailed', undefined, NS));
     }
-
-    if (outFormat === 'image/jpeg') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, targetW, targetH);
-    } else {
-      ctx.clearRect(0, 0, targetW, targetH);
-    }
-
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bmp, 0, 0, targetW, targetH);
-
-    if (enhancement !== 'none' || redactionBoxes.length > 0) {
-      const imgData = ctx.getImageData(0, 0, targetW, targetH);
-      if (enhancement !== 'none') {
-        applyImageEnhancementToRgba(imgData.data, targetW, targetH, enhancement);
-      }
-      if (redactionBoxes.length > 0) {
-        applyRedactionBoxesToRgba(imgData.data, targetW, targetH, redactionBoxes);
-      }
-      ctx.putImageData(imgData, 0, 0);
-    }
-
-    const q = Math.max(1, Math.min(100, Number(qualityStr) || 84)) / 100;
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), outFormat, q);
-    });
-
-    if (seq !== renderSeq) return;
-    busy = false;
-    if (blob && blob.type && blob.type !== outFormat) {
-      errorMsg = t('errFormatUnsupported', { fmt: outFormat }, NS);
-      outputBlob = null;
-      return;
-    }
-    outputDims = { w: targetW, h: targetH };
-    outputBlob = blob;
   }
 
-  function triggerReprocess() {
-    void renderProcessedOutput();
+  async function load(file?: File) {
+    invalidate();
+    const id = generation;
+    detailsOpen = false;
+    sourceFile = metaReport = profile = undefined;
+    redactionBoxes = [];
+    dragStart = dragCurrent = null;
+    sourceFileName = file?.name || 'demo.jpg';
+    busy = inspecting = true;
+    try {
+      const blob = file ?? new Blob([(await buildSyntheticDemoCard()).slice()], { type: 'image/jpeg' });
+      if (id !== generation) return;
+      if (blob.size > MAX_IMAGE_FILE_BYTES || !blob.size) {
+        busy = inspecting = false;
+        errorMsg = t(blob.size ? 'errFileTooLarge' : 'errDecodeFailed', undefined, NS);
+        return;
+      }
+      startJob({ action: 'inspect', file: blob });
+    } catch {
+      if (id === generation) {
+        busy = inspecting = false;
+        errorMsg = t('errDecodeFailed', undefined, NS);
+      }
+    }
+  }
+
+  function renderProcessedOutput() {
+    if (!sourceFile || inspecting) return;
+    invalidate();
+    if (profile && outFormat === 'image/avif') {
+      errorMsg = t('errSyntheticFormat', undefined, NS);
+      return;
+    }
+    const quality = Number(qualityStr);
+    const scale = Number(scalePctStr);
+    if (!(scale >= 5 && scale <= 200) || (outFormat !== 'image/png' && !(quality >= 1 && quality <= 100))) {
+      errorMsg = t('errSettings', undefined, NS);
+      return;
+    }
+    startJob({
+      action: 'render', file: sourceFile, profile, format: outFormat,
+      quality: quality / 100,
+      scale: scale / 100,
+      enhancement, boxes: $state.snapshot(redactionBoxes),
+    });
+  }
+
+  function setProfile(replace: boolean) {
+    profile = replace ? generateMetadata() : undefined;
+    renderProcessedOutput();
   }
 
   function pointerToNorm(e: PointerEvent): { x: number; y: number } | null {
@@ -296,20 +273,21 @@
 
   function handleCanvasPointerDown(e: PointerEvent) {
     const pt = pointerToNorm(e);
-    if (!pt || !previewCanvas) return;
+    if (!e.isPrimary || e.button !== 0 || !pt || !previewCanvas || busy || !outputBlob) return;
     previewCanvas.setPointerCapture(e.pointerId);
     dragStart = pt;
     dragCurrent = pt;
   }
 
   function handleCanvasPointerMove(e: PointerEvent) {
-    if (!dragStart) return;
+    if (!e.isPrimary || !dragStart) return;
     const pt = pointerToNorm(e);
     if (pt) dragCurrent = pt;
   }
 
   function handleCanvasPointerUp(e: PointerEvent) {
-    if (!dragStart || !dragCurrent) return;
+    if (!e.isPrimary || !dragStart || !dragCurrent) return;
+    dragCurrent = pointerToNorm(e) ?? dragCurrent;
     if (previewCanvas?.hasPointerCapture(e.pointerId)) {
       previewCanvas.releasePointerCapture(e.pointerId);
     }
@@ -320,7 +298,7 @@
     dragStart = null;
     dragCurrent = null;
 
-    if (w >= 0.01 && h >= 0.01) {
+    if (w > 0 && h > 0) {
       redactionBoxes = [
         ...redactionBoxes,
         {
@@ -336,82 +314,39 @@
     }
   }
 
-  function triggerDownload(blob: Blob, suffix: string, ext: string) {
-    const stem = sourceFileName.replace(/\.[^.]+$/, '') || 'pikbay-image';
+  function triggerDownload(blob: Blob) {
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type.slice(6);
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${stem}-${suffix}.${ext}`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `image-${profile ? 'synthetic' : 'clean'}.${ext}`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function scrubLosslessInMemoryAndReinspect() {
-    if (!sourceBytes || !metaReport?.supportsLosslessStrip) return;
-    const cleaned = stripImageMetadataLossless(sourceBytes);
-    if (!cleaned) return;
-    const stem = sourceFileName.replace(/\.[^.]+$/, '') || 'image';
-    const ext = metaReport.format === 'jpeg' ? 'jpg' : metaReport.format;
-    await loadBytes(cleaned, `${stem}-scrubbed.${ext}`, sourceMimeType);
+  function lossless(action: 'scrub' | 'lossless') {
+    if (busy || !sourceFile || !metaReport?.supportsLosslessStrip || redactionBoxes.length) return;
+    if (action === 'scrub') invalidate();
+    startJob({ action, file: sourceFile, profile });
   }
 
-  function downloadLosslessClean() {
-    if (!sourceBytes || !metaReport?.supportsLosslessStrip) return;
-    const cleaned = stripImageMetadataLossless(sourceBytes);
-    if (!cleaned) return;
-    const mimeMap: Record<string, [string, string]> = {
-      jpeg: ['image/jpeg', 'jpg'],
-      png: ['image/png', 'png'],
-      webp: ['image/webp', 'webp'],
-    };
-    const [mime, ext] = mimeMap[metaReport.format] ?? ['application/octet-stream', 'bin'];
-    const blob = new Blob([cleaned.slice().buffer], { type: mime });
-    triggerDownload(blob, 'no-exif', ext);
+  function handleFileInput(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
+    if (el.files?.[0]) void load(el.files[0]);
+    el.value = '';
   }
 
-  function downloadReencoded() {
-    if (!outputBlob) return;
-    const extMap: Record<OutputMimeType, string> = {
-      'image/webp': 'webp',
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'image/avif': 'avif',
-    };
-    triggerDownload(outputBlob, 'clean', extMap[outFormat]);
-  }
-
-  async function handleFileInput(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const f = input.files?.[0];
-    if (f) {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      await loadBytes(bytes, f.name, f.type);
-    }
-    input.value = '';
-  }
-
-  async function handleDrop(e: DragEvent) {
+  function handleDrop(e: DragEvent) {
     e.preventDefault();
-    const f = e.dataTransfer?.files?.[0];
-    if (f) {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      await loadBytes(bytes, f.name, f.type);
-    }
+    const file = e.dataTransfer?.files[0];
+    if (file) void load(file);
   }
 
-  async function handlePaste(e: ClipboardEvent) {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        const f = item.getAsFile();
-        if (f) {
-          e.preventDefault();
-          const bytes = new Uint8Array(await f.arrayBuffer());
-          await loadBytes(bytes, f.name || 'clipboard.png', f.type);
-          return;
-        }
-      }
+  function handlePaste(e: ClipboardEvent) {
+    const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'));
+    if (file) {
+      e.preventDefault();
+      void load(file);
     }
   }
 
@@ -586,32 +521,27 @@
   const privacyRows = $derived(metaReport ? buildPrivacyRows(metaReport) : []);
   const hardwareRows = $derived(metaReport ? buildHardwareRows(metaReport) : []);
 
-  const sensitiveGroupCount = $derived.by(() => {
-    if (!metaReport) return 0;
-    let count = privacyRows.length;
-    if (metaReport.hasEmbeddedThumbnail) count += 1;
-    if (metaReport.serialNumber || metaReport.lensSerialNumber) count += 1;
-    if (metaReport.hasMakerNote) count += 1;
-    if (metaReport.make || metaReport.model || metaReport.software) count += 1;
-    return count;
+  const findings = $derived.by(() => {
+    const r = metaReport;
+    if (!r) return [];
+    const found = [];
+    if (r.hasGps) found.push(t('location', undefined, NS));
+    if (r.hasEmbeddedThumbnail) found.push(t('thumbnail', undefined, NS));
+    if (r.serialNumber || r.lensSerialNumber || r.hasMakerNote || r.model || r.make) found.push(t('device', undefined, NS));
+    if (r.trailingBytes) found.push(t('trailing', undefined, NS));
+    if (r.hasTextChunks || r.hasXmp || r.hasIptc || r.artist || r.cameraOwnerName || r.hostComputer ||
+        r.copyright || r.imageDescription || r.userComment) found.push(t('identity', undefined, NS));
+    if (r.dateTimeOriginal || r.dateTimeModified || r.dateTimeDigitized) found.push(t('time', undefined, NS));
+    if (!found.length && r.hasExif) found.push('EXIF');
+    return found;
   });
-
-  const hasPrivacyFindings = $derived(
-    Boolean(
-      metaReport &&
-        (sensitiveGroupCount > 0 ||
-          metaReport.hasXmp ||
-          metaReport.hasIptc ||
-          metaReport.hasTextChunks)
-    )
-  );
 
   const formatOptions = $derived.by(() => {
     const opts: Array<{ value: OutputMimeType; label: string }> = [];
     if (supportsWebpEncode) opts.push({ value: 'image/webp', label: 'WebP' });
     if (supportsAvifEncode) opts.push({ value: 'image/avif', label: 'AVIF' });
     opts.push({ value: 'image/jpeg', label: 'JPEG' });
-    opts.push({ value: 'image/png', label: 'PNG (Lossless)' });
+    opts.push({ value: 'image/png', label: 'PNG' });
     return opts;
   });
 
@@ -630,10 +560,10 @@
   });
 
   const savingsText = $derived.by(() => {
-    if (!sourceBytes || !outputBlob) return '';
-    const diff = outputBlob.size - sourceBytes.length;
-    const pct = ((diff / sourceBytes.length) * 100).toFixed(1);
-    return diff <= 0 ? `${pct}%` : `+${pct}%`;
+    if (!sourceFile || !outputBlob) return '';
+    const diff = outputBlob.size - sourceFile.size;
+    const pct = ((diff / sourceFile.size) * 100).toFixed(1);
+    return Number(pct) === 0 ? '' : `${diff > 0 ? '+' : ''}${pct}%`;
   });
 </script>
 
@@ -664,321 +594,330 @@
         <Icon name="upload" size="xs" />
         <span>{t('pickImageBtn', undefined, NS)}</span>
       </Button>
-      <Button variant="secondary" size="sm" onclick={() => void loadDemoSample()}>
+      <Button variant="secondary" size="sm" onclick={() => void load()}>
         {t('demoSampleBtn', undefined, NS)}
       </Button>
     </div>
-
-    {#if sourceBytes && metaReport?.supportsLosslessStrip && hasPrivacyFindings}
-      <div class="is-toolbar__right">
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => void scrubLosslessInMemoryAndReinspect()}
-        >
-          <Icon name="refresh-cw" size="xs" />
-          <span>{t('previewLosslessStripBtn', undefined, NS)}</span>
-        </Button>
-        <Button variant="secondary" size="sm" onclick={downloadLosslessClean}>
-          <Icon name="shield-check" size="xs" />
-          <span>{t('losslessStripBtn', undefined, NS)}</span>
-        </Button>
-      </div>
+    {#if sourceFile && metaReport}
+      <span class="is-forensics__summary">{sourceFileName} · {metaReport.format.toUpperCase()} · {formatBytes(sourceFile.size)}</span>
     {/if}
   </div>
-
-  {#if errorMsg}
-    <Badge tone="danger" dot>{errorMsg}</Badge>
-  {/if}
-
-  {#if metaReport && sourceBytes}
-    <section class="screen is-forensics" data-testid="image-privacy-panel">
+  {#if errorMsg}<div role="alert" class="is-error">{errorMsg}</div>{/if}
+  {#if metaReport && sourceFile}
+    <section class="is-forensics" data-testid="image-privacy-panel">
       <div class="is-forensics__head">
-        {#if metaReport.hasGps}
-          <Badge tone="danger" dot>
-            {t('gpsDetectedBadge', { count: sensitiveGroupCount }, NS)}
-          </Badge>
-        {:else if metaReport.hasEmbeddedThumbnail}
-          <Badge tone="danger" dot>{t('thumbDetectedBadge', undefined, NS)}</Badge>
-        {:else if hasPrivacyFindings}
-          <Badge tone="warning" dot>
-            {t(
-              'metaDetectedBadge',
-              { count: Math.max(1, sensitiveGroupCount), size: formatBytes(metaReport.metadataBytes) },
-              NS
-            )}
-          </Badge>
-        {:else}
-          <Badge tone="success" dot>{t('metaCleanBadge', undefined, NS)}</Badge>
+        {#if findings.length}
+          <strong class:is-risk={metaReport.hasGps || metaReport.hasEmbeddedThumbnail}>
+            {t('detected', { items: findings.join(' · ') }, NS)}
+          </strong>
+        {:else if metaReport.supportsLosslessStrip}
+          <span>{t('metaCleanBadge', undefined, NS)}</span>
         {/if}
-
-        <span class="is-forensics__summary mono">
-          {sourceFileName} · {metaReport.format.toUpperCase()}
-          {#if sourceMimeType}({sourceMimeType}){/if}
-          · {formatBytes(sourceBytes.length)}
-        </span>
+        {#if !metaReport.supportsLosslessStrip}<span>{t('partial', undefined, NS)}</span>{/if}
+        <button type="button" class="is-details-toggle" aria-expanded={detailsOpen} onclick={() => (detailsOpen = !detailsOpen)}>
+          {t('details', undefined, NS)} <span aria-hidden="true">{detailsOpen ? '▴' : '▾'}</span>
+        </button>
       </div>
-
-      {#if metaReport.embeddedThumbnail}
-        {@const th = metaReport.embeddedThumbnail}
-        <div class="is-thumb-leak" data-testid="image-embedded-thumb">
-          <img
-            class="is-thumb-leak__img"
-            use:blobImgSrc={th.bytes}
-            alt="EXIF IFD1 Thumbnail"
-          />
-          <div class="is-thumb-leak__body">
-            <strong>
-              {t(
-                'thumbAlertTitle',
-                {
-                  dims: th.width && th.height ? `${th.width}×${th.height}` : 'JPEG',
-                  size: formatBytes(th.byteLength),
-                },
-                NS
-              )}
-            </strong>
-            <p>{t('thumbAlertDesc', undefined, NS)}</p>
-          </div>
-        </div>
-      {/if}
-
-      {#if privacyRows.length > 0}
-        <div class="is-fband">
-          <h4 class="is-fband__title is-fband__title--warn">{t('secPrivacy', undefined, NS)}</h4>
-          <dl class="is-fgrid">
-            {#each privacyRows as row (row.label)}
-              <div class="is-frow">
-                <dt>{row.label}</dt>
-                <dd class="mono" data-critical={row.critical ? 'true' : undefined}>{row.value}</dd>
+      {#if detailsOpen}
+        <div class="screen is-details">
+          {#if metaReport.embeddedThumbnail}
+            {@const th = metaReport.embeddedThumbnail}
+            <div class="is-thumb-leak" data-testid="image-embedded-thumb">
+              <img
+                class="is-thumb-leak__img"
+                use:blobImgSrc={th.bytes}
+                alt="EXIF IFD1 Thumbnail"
+              />
+              <div class="is-thumb-leak__body">
+                <strong>
+                  {t(
+                    'thumbAlertTitle',
+                    {
+                      dims: th.width && th.height ? `${th.width}×${th.height}` : 'JPEG',
+                      size: formatBytes(th.byteLength),
+                    },
+                    NS
+                  )}
+                </strong>
               </div>
-            {/each}
-          </dl>
-        </div>
-      {/if}
-
-      {#if hardwareRows.length > 0}
-        <div class="is-fband">
-          <h4 class="is-fband__title">{t('secHardware', undefined, NS)}</h4>
-          <dl class="is-fgrid is-fgrid--two">
-            {#each hardwareRows as row (row.label)}
-              <div class="is-frow">
-                <dt>{row.label}</dt>
-                <dd class="mono">{row.value}</dd>
-              </div>
-            {/each}
-          </dl>
-        </div>
-      {/if}
-
-      <div class="is-fband">
-        <h4 class="is-fband__title">{t('secContainer', undefined, NS)}</h4>
-        <dl class="is-fgrid is-fgrid--two">
-          {#if metaReport.width && metaReport.height}
-            <div class="is-frow">
-              <dt>{t('rowGeometry', undefined, NS)}</dt>
-              <dd class="mono">
-                {metaReport.width} × {metaReport.height} px · {metaReport.megapixels} · {metaReport.aspectRatio}
-              </dd>
             </div>
           {/if}
 
-          {#if metaReport.compressionProfile || metaReport.colorMode || metaReport.bitDepth}
-            <div class="is-frow">
-              <dt>{t('rowEncoding', undefined, NS)}</dt>
-              <dd class="mono">
-                {[
-                  metaReport.compressionProfile,
-                  metaReport.bitDepth ? `${metaReport.bitDepth}-bit` : '',
-                  metaReport.colorMode,
-                  metaReport.chromaSubsampling,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </dd>
-            </div>
-          {/if}
-
-          {#if metaReport.iccProfileName || metaReport.colorSpaceTag || metaReport.dpi}
-            <div class="is-frow">
-              <dt>{t('rowColorProfile', undefined, NS)}</dt>
-              <dd class="mono">
-                {[
-                  metaReport.iccProfileName,
-                  metaReport.colorSpaceTag !== metaReport.iccProfileName
-                    ? metaReport.colorSpaceTag
-                    : '',
-                  metaReport.dpi,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </dd>
-            </div>
-          {/if}
-
-          <div class="is-frow is-frow--full">
-            <dt>{t('rowSha256', undefined, NS)}</dt>
-            <dd class="mono is-frow__hash">
-              <span>{metaReport.sha256Hex}</span>
-              <CopyButton text={metaReport.sha256Hex} />
-            </dd>
-          </div>
-
-          {#if metaReport.segments.length > 0}
-            <div class="is-frow is-frow--full">
-              <dt>{t('rowSegments', undefined, NS)}</dt>
-              <dd class="is-seg-chips">
-                {#each metaReport.segments as seg, idx (`${seg.label}:${idx}`)}
-                  <span class="is-seg-chip mono" data-sensitive={seg.sensitive ? 'true' : undefined}>
-                    <span>{seg.label}</span>
-                    <em>{formatBytes(seg.bytes)} · {t(seg.sensitive ? 'segWillStrip' : 'segKept', undefined, NS)}</em>
-                  </span>
+          {#if privacyRows.length > 0}
+            <div class="is-fband">
+              <h4 class="is-fband__title is-fband__title--warn">{t('secPrivacy', undefined, NS)}</h4>
+              <dl class="is-fgrid">
+                {#each privacyRows as row (row.label)}
+                  <div class="is-frow">
+                    <dt>{row.label}</dt>
+                    <dd class="mono" data-critical={row.critical ? 'true' : undefined}>{row.value}</dd>
+                  </div>
                 {/each}
-              </dd>
+              </dl>
             </div>
           {/if}
-        </dl>
-      </div>
-    </section>
-  {/if}
 
-  <div class="is-controls">
-    <Field label={t('formatLabel', undefined, NS)} forId="pk-is-fmt">
-      <Select
-        id="pk-is-fmt"
-        bind:value={outFormat}
-        options={formatOptions}
-        onchange={triggerReprocess}
-      />
-    </Field>
+          {#if hardwareRows.length > 0}
+            <div class="is-fband">
+              <h4 class="is-fband__title">{t('secHardware', undefined, NS)}</h4>
+              <dl class="is-fgrid is-fgrid--two">
+                {#each hardwareRows as row (row.label)}
+                  <div class="is-frow">
+                    <dt>{row.label}</dt>
+                    <dd class="mono">{row.value}</dd>
+                  </div>
+                {/each}
+              </dl>
+            </div>
+          {/if}
 
-    <Field label={t('qualityLabel', undefined, NS)} forId="pk-is-q">
-      <Input
-        id="pk-is-q"
-        type="number"
-        bind:value={qualityStr}
-        mono
-        disabled={outFormat === 'image/png'}
-        oninput={triggerReprocess}
-      />
-    </Field>
+          <div class="is-fband">
+            <h4 class="is-fband__title">{t('secContainer', undefined, NS)}</h4>
+            <dl class="is-fgrid is-fgrid--two">
+              {#if metaReport.width && metaReport.height}
+                <div class="is-frow">
+                  <dt>{t('rowGeometry', undefined, NS)}</dt>
+                  <dd class="mono">
+                    {metaReport.width} × {metaReport.height} px · {metaReport.megapixels} · {metaReport.aspectRatio}
+                  </dd>
+                </div>
+              {/if}
 
-    <Field label={t('scaleLabel', undefined, NS)} forId="pk-is-scale">
-      <Input
-        id="pk-is-scale"
-        type="number"
-        bind:value={scalePctStr}
-        mono
-        oninput={triggerReprocess}
-      />
-    </Field>
+              {#if metaReport.compressionProfile || metaReport.colorMode || metaReport.bitDepth}
+                <div class="is-frow">
+                  <dt>{t('rowEncoding', undefined, NS)}</dt>
+                  <dd class="mono">
+                    {[
+                      metaReport.compressionProfile,
+                      metaReport.bitDepth ? `${metaReport.bitDepth}-bit` : '',
+                      metaReport.colorMode,
+                      metaReport.chromaSubsampling,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </dd>
+                </div>
+              {/if}
 
-    <div class="is-seg-field">
-      <span class="is-label">{t('enhanceLabel', undefined, NS)}</span>
-      <Segmented
-        size="sm"
-        bind:value={enhancement}
-        ariaLabel={t('enhanceLabel', undefined, NS)}
-        options={[
-          { value: 'none', label: t('enhanceNone', undefined, NS) },
-          { value: 'cas_sharpen', label: t('enhanceCas', undefined, NS) },
-          { value: 'doc_scan', label: t('enhanceDoc', undefined, NS) },
-        ]}
-        onchange={triggerReprocess}
-      />
-    </div>
-  </div>
+              {#if metaReport.iccProfileName || metaReport.colorSpaceTag || metaReport.dpi}
+                <div class="is-frow">
+                  <dt>{t('rowColorProfile', undefined, NS)}</dt>
+                  <dd class="mono">
+                    {[
+                      metaReport.iccProfileName,
+                      metaReport.colorSpaceTag !== metaReport.iccProfileName
+                        ? metaReport.colorSpaceTag
+                        : '',
+                      metaReport.dpi,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </dd>
+                </div>
+              {/if}
 
-  <div class="is-redact-bar">
-    <div class="is-redact-bar__left">
-      <span class="is-label">{t('redactToolLabel', undefined, NS)}</span>
-      <Segmented
-        size="sm"
-        bind:value={redactionStyle}
-        ariaLabel={t('redactToolLabel', undefined, NS)}
-        options={[
-          { value: 'pixelate', label: t('redactPixelate', undefined, NS) },
-          { value: 'blur', label: t('redactBlur', undefined, NS) },
-          { value: 'solid', label: t('redactSolid', undefined, NS) },
-        ]}
-      />
-    </div>
+              <div class="is-frow is-frow--full">
+                <dt>{t('rowSha256', undefined, NS)}</dt>
+                <dd class="mono is-frow__hash">
+                  <span>{metaReport.sha256Hex}</span>
+                  <CopyButton text={metaReport.sha256Hex} />
+                </dd>
+              </div>
 
-    {#if redactionBoxes.length > 0}
-      <div class="is-redact-bar__right">
-        <Badge tone="accent">{t('redactCount', { count: redactionBoxes.length }, NS)}</Badge>
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => {
-            redactionBoxes = redactionBoxes.slice(0, -1);
-            void renderProcessedOutput();
-          }}
-        >
-          {t('undoRedactBtn', undefined, NS)}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => {
-            redactionBoxes = [];
-            void renderProcessedOutput();
-          }}
-        >
-          {t('clearRedactBtn', undefined, NS)}
-        </Button>
-      </div>
-    {/if}
-  </div>
-
-  <div class="screen is-stage">
-    <div class="is-stage__head">
-      <span class="is-stage__title" title={t('canvasDrawHint', undefined, NS)}>
-        {t('stagePreviewTitle', undefined, NS)}
-      </span>
-      {#if outputBlob && outputDims}
-        <div class="is-stage__stats mono" data-testid="image-output-stats">
-          <span>{outputDims.w}×{outputDims.h}</span>
-          <span>·</span>
-          <span>{formatBytes(outputBlob.size)} ({savingsText})</span>
-          <span>·</span>
-          <span class="is-stage__clean">{t('exifStrippedTag', undefined, NS)}</span>
+              {#if metaReport.segments.length > 0}
+                <div class="is-frow is-frow--full">
+                  <dt>{t('rowSegments', undefined, NS)}</dt>
+                  <dd class="is-seg-chips">
+                    {#each metaReport.segments as seg, idx (`${seg.label}:${idx}`)}
+                      <span class="is-seg-chip mono" data-sensitive={seg.sensitive ? 'true' : undefined}>
+                        <span>{seg.label}</span>
+                        <em>{formatBytes(seg.bytes)} · {t(seg.sensitive ? 'segWillStrip' : 'segKept', undefined, NS)}</em>
+                      </span>
+                    {/each}
+                  </dd>
+                </div>
+              {/if}
+            </dl>
+          </div>
         </div>
       {/if}
-    </div>
+    </section>
+    <div class="is-workspace">
+      <div class="is-editor">
+        <div class="screen is-stage">
+          <div class="is-stage__head">
+            <span class="is-stage__title" title={t('canvasDrawHint', undefined, NS)}>
+              {t('stagePreviewTitle', undefined, NS)}
+            </span>
+            {#if outputBlob && outputDims}
+              <div class="is-stage__stats mono" data-testid="image-output-stats">
+                <span>{outputDims.w}×{outputDims.h}</span>
+                <span>·</span>
+                <span>{formatBytes(outputBlob.size)}{savingsText ? ` (${savingsText})` : ''}</span>
+                <span>·</span>
+                <span class="is-stage__clean">{t(profile ? 'fictionalVerified' : 'reencoded', undefined, NS)}</span>
+              </div>
+            {/if}
+          </div>
 
-    <div class="is-canvas-wrap">
-      <div class="is-canvas-box">
-        <canvas
-          bind:this={previewCanvas}
-          class="is-canvas"
-          title={t('canvasDrawHint', undefined, NS)}
-          onpointerdown={handleCanvasPointerDown}
-          onpointermove={handleCanvasPointerMove}
-          onpointerup={handleCanvasPointerUp}
-        ></canvas>
-        {#if activeRubberBand}
-          <span
-            class="is-rubberband"
-            aria-hidden="true"
-            use:cssVars={{
-              'rb-left': activeRubberBand.left,
-              'rb-top': activeRubberBand.top,
-              'rb-w': activeRubberBand.width,
-              'rb-h': activeRubberBand.height,
-            }}
-          ></span>
+          <div class="is-canvas-wrap">
+            {#if busy && !outputBlob}<span aria-live="polite">{t('working', undefined, NS)}</span>{/if}
+            <div class="is-canvas-box" hidden={!outputBlob}>
+              <canvas
+                bind:this={previewCanvas}
+                class="is-canvas"
+                title={t('canvasDrawHint', undefined, NS)}
+                onpointerdown={handleCanvasPointerDown}
+                onpointermove={handleCanvasPointerMove}
+                onpointerup={handleCanvasPointerUp}
+                onpointercancel={() => { dragStart = dragCurrent = null; }}
+              ></canvas>
+              {#if activeRubberBand}
+                <span
+                  class="is-rubberband"
+                  aria-hidden="true"
+                  use:cssVars={{
+                    'rb-left': activeRubberBand.left,
+                    'rb-top': activeRubberBand.top,
+                    'rb-w': activeRubberBand.width,
+                    'rb-h': activeRubberBand.height,
+                  }}
+                ></span>
+              {/if}
+            </div>
+          </div>
+
+        </div>
+        <div class="is-redact-bar">
+          <div class="is-redact-bar__left">
+            <span class="is-label">{t('redactToolLabel', undefined, NS)}</span>
+            <Segmented
+              size="sm"
+              bind:value={redactionStyle}
+              ariaLabel={t('redactToolLabel', undefined, NS)}
+              options={[
+                { value: 'pixelate', label: t('redactPixelate', undefined, NS) },
+                { value: 'blur', label: t('redactBlur', undefined, NS) },
+                { value: 'solid', label: t('redactSolid', undefined, NS) },
+              ]}
+            />
+          </div>
+
+          {#if redactionBoxes.length > 0}
+            <div class="is-redact-bar__right">
+              <Badge tone="accent">{t('redactCount', { count: redactionBoxes.length }, NS)}</Badge>
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={() => {
+                  redactionBoxes = redactionBoxes.slice(0, -1);
+                  void renderProcessedOutput();
+                }}
+              >
+                {t('undoRedactBtn', undefined, NS)}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={() => {
+                  redactionBoxes = [];
+                  void renderProcessedOutput();
+                }}
+              >
+                {t('clearRedactBtn', undefined, NS)}
+              </Button>
+            </div>
+          {/if}
+        </div>
+      </div>
+      <div class="is-settings">
+        <Segmented
+          value={profile ? 'replace' : 'strip'}
+          ariaLabel={t('privacyMode', undefined, NS)}
+          onchange={(v) => setProfile(v === 'replace')}
+          options={[
+            { value: 'strip', label: t('strip', undefined, NS) },
+            { value: 'replace', label: t('replace', undefined, NS) },
+          ]}
+        />
+        {#if profile}
+          <div class="is-synthetic" data-testid="image-synthetic-preview">
+            <span>{profile.latitude.toFixed(4)}, {profile.longitude.toFixed(4)}</span>
+            <span>{profile.time.replace(/^(\d+):(\d+):(\d+)/, '$1-$2-$3')}</span>
+            <span>{profile.device} · {profile.author}</span>
+            <Button variant="ghost" size="sm" onclick={() => setProfile(true)}>{t('shuffle', undefined, NS)}</Button>
+          </div>
+        {/if}
+        <div class="is-controls">
+          <Field label={t('formatLabel', undefined, NS)} forId="pk-is-fmt">
+            <Select
+              id="pk-is-fmt"
+              bind:value={outFormat}
+              options={formatOptions}
+              onchange={renderProcessedOutput}
+            />
+          </Field>
+
+          <Field label={t('qualityLabel', undefined, NS)} forId="pk-is-q">
+            <Input
+              id="pk-is-q"
+              type="number"
+              bind:value={qualityStr}
+              mono
+              disabled={outFormat === 'image/png'}
+              oninput={renderProcessedOutput}
+            />
+          </Field>
+
+          <Field label={t('scaleLabel', undefined, NS)} forId="pk-is-scale">
+            <Input
+              id="pk-is-scale"
+              type="number"
+              bind:value={scalePctStr}
+              mono
+              oninput={renderProcessedOutput}
+            />
+          </Field>
+
+          <div class="is-seg-field">
+            <span class="is-label">{t('enhanceLabel', undefined, NS)}</span>
+            <Segmented
+              size="sm"
+              bind:value={enhancement}
+              ariaLabel={t('enhanceLabel', undefined, NS)}
+              options={[
+                { value: 'none', label: t('enhanceNone', undefined, NS) },
+                { value: 'cas_sharpen', label: t('enhanceCas', undefined, NS) },
+                { value: 'doc_scan', label: t('enhanceDoc', undefined, NS) },
+              ]}
+              onchange={renderProcessedOutput}
+            />
+          </div>
+        </div>
+        <Button variant="primary" disabled={!outputBlob || busy} onclick={() => outputBlob && !busy && triggerDownload(outputBlob)}>
+          <Icon name="download" size="xs" />
+          {t(metaReport.animated ? 'exportFrame' : 'exportCleanBtn', undefined, NS)}
+        </Button>
+        {#if metaReport.supportsLosslessStrip && !redactionBoxes.length}
+          <div class="is-lossless">
+            <Button variant="secondary" size="sm" disabled={busy} onclick={() => lossless('lossless')}>
+              {t(profile ? 'losslessSynthetic' : 'losslessStripBtn', undefined, NS)}
+            </Button>
+            {#if findings.length && !profile}
+              <Button variant="ghost" size="sm" disabled={busy} onclick={() => lossless('scrub')}>
+                {t('previewLosslessStripBtn', undefined, NS)}
+              </Button>
+            {/if}
+          </div>
         {/if}
       </div>
     </div>
-
-    <div class="is-stage__foot">
-      <Button variant="primary" disabled={!outputBlob || busy} onclick={downloadReencoded}>
-        <Icon name="download" size="xs" />
-        <span>{t('exportCleanBtn', undefined, NS)}</span>
-      </Button>
-    </div>
-  </div>
+  {:else}
+    <button type="button" class="screen is-empty" disabled={busy} onclick={() => fileInputEl?.click()}>
+      <Icon name="upload" size="md" />
+      {t(busy ? 'working' : 'empty', undefined, NS)}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -998,7 +937,6 @@
   }
 
   .is-toolbar__left,
-  .is-toolbar__right,
   .is-redact-bar__left,
   .is-redact-bar__right {
     display: inline-flex;
@@ -1008,13 +946,55 @@
   }
 
   .is-label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
 
+  .is-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+    align-items: start;
+    gap: 1.5rem;
+  }
+  .is-editor, .is-settings, .is-details, .is-synthetic {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .is-synthetic {
+    gap: 0.375rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-base);
+    justify-items: start;
+  }
+  .is-lossless { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .is-error { color: var(--fault); }
+  .is-risk { color: var(--amber); }
+  .is-empty {
+    min-height: 16rem;
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    color: var(--screen-ink);
+    font-size: var(--text-md);
+  }
+  .is-details-toggle {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    padding: 0.375rem 0;
+    font-size: var(--text-base);
+  }
+  .is-details-toggle:hover { color: var(--mint); }
+  .is-forensics__head strong { text-wrap: pretty; font-size: var(--text-base); }
+  .is-details { padding: 1rem; }
   .is-forensics {
-    padding: 0.9375rem 1.125rem;
+    padding: 0.75rem 0;
+    border-block: 1px solid var(--hairline);
     display: flex;
     flex-direction: column;
     gap: 0.875rem;
@@ -1029,8 +1009,9 @@
   }
 
   .is-forensics__summary {
-    font-size: 0.75rem;
-    color: var(--screen-ink-2);
+    font-size: var(--text-base);
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
   }
 
   .is-thumb-leak {
@@ -1058,14 +1039,8 @@
   }
 
   .is-thumb-leak__body strong {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--fault);
-  }
-
-  .is-thumb-leak__body p {
-    font-size: 0.75rem;
-    line-height: 1.45;
-    color: var(--screen-ink-2);
   }
 
   .is-fband {
@@ -1077,7 +1052,7 @@
   }
 
   .is-fband__title {
-    font-size: 0.71875rem;
+    font-size: var(--text-base);
     font-weight: 700;
     color: var(--screen-ink-2);
     letter-spacing: 0.02em;
@@ -1110,12 +1085,12 @@
   }
 
   .is-frow dt {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 
   .is-frow dd {
-    font-size: 0.78125rem;
+    font-size: var(--text-base);
     color: var(--screen-ink);
     word-break: break-all;
   }
@@ -1145,7 +1120,7 @@
     padding: 0.125rem 0.4375rem;
     border-radius: 0.25rem;
     border: 1px solid var(--screen-line);
-    font-size: 0.71875rem;
+    font-size: var(--text-base);
     color: var(--screen-ink);
   }
 
@@ -1160,12 +1135,13 @@
 
   .is-controls {
     display: grid;
-    grid-template-columns: minmax(9rem, 1fr) minmax(6.5rem, 0.7fr) minmax(6.5rem, 0.7fr) auto;
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
     gap: 0.875rem;
     align-items: end;
   }
 
   .is-seg-field {
+    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
@@ -1184,11 +1160,12 @@
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 
   .is-stage__stats {
+    flex-wrap: wrap;
     display: inline-flex;
     align-items: center;
     gap: 0.4375rem;
@@ -1212,6 +1189,7 @@
     padding: 0.625rem;
   }
 
+  .is-canvas-box[hidden] { display: none; }
   .is-canvas-box {
     position: relative;
     display: inline-flex;
@@ -1239,19 +1217,22 @@
     pointer-events: none;
   }
 
-  .is-stage__foot {
-    display: flex;
-    justify-content: flex-end;
-  }
-
   @media (max-width: 920px) {
-    .is-controls,
+    .is-workspace,
     .is-fgrid--two {
       grid-template-columns: minmax(0, 1fr);
     }
   }
 
   @media (max-width: 560px) {
+    .is-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .is-canvas-wrap { min-height: 8rem; padding: 0.25rem; }
+    .is-stage__stats { font-size: var(--text-sm); gap: 0.25rem; }
+    .is-forensics__head { gap: 0.25rem 0.75rem; }
+    .is-forensics__summary { font-size: var(--text-sm); }
+    .is-bench { gap: 0.75rem; }
+    .is-controls > :global(:first-child) { grid-column: 1 / -1; }
+    .is-stage { padding: 0.75rem; }
     .is-frow {
       grid-template-columns: minmax(0, 1fr);
       gap: 0.125rem;

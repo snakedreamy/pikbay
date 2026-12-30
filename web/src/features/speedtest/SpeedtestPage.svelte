@@ -70,28 +70,28 @@
       ? fmtRate(previewSample.downloadMbps)
       : liveDown !== null
         ? fmtRate(liveDown)
-        : '0.0'
+        : t('pending', undefined, 'speedtest')
   );
   const upVal = $derived(
     previewSample
       ? fmtRate(previewSample.uploadMbps)
       : liveUp !== null
         ? fmtRate(liveUp)
-        : '0.0'
+        : t('pending', undefined, 'speedtest')
   );
   const pingVal = $derived(
     previewSample
       ? fmtMs(previewSample.pingMs)
       : livePing !== null
         ? fmtMs(livePing)
-        : '0.00'
+        : t('pending', undefined, 'speedtest')
   );
   const jitterVal = $derived(
     previewSample
       ? fmtMs(previewSample.jitterMs)
       : liveJitter !== null
         ? fmtMs(liveJitter)
-        : '0.00'
+        : t('pending', undefined, 'speedtest')
   );
 
   const rxSamples = $derived(previewSample ? previewSample.rxSeries : liveRxSeries);
@@ -276,7 +276,6 @@
     <header class="sp-bench__head">
       <div class="sp-bench__title">
         <h2>{t('title', undefined, 'speedtest')}</h2>
-        <p>{t('subtitle', undefined, 'speedtest')}</p>
       </div>
 
       <ul class="sp-phases">
@@ -329,7 +328,7 @@
             >
               {downVal}
             </b>
-            <small>Mbps</small>
+            {#if hasDownReading}<small>Mbps</small>{/if}
           </div>
         </article>
 
@@ -348,7 +347,7 @@
             >
               {upVal}
             </b>
-            <small>Mbps</small>
+            {#if hasUpReading}<small>Mbps</small>{/if}
           </div>
         </article>
 
@@ -364,7 +363,7 @@
             >
               {pingVal}
             </b>
-            <small>ms</small>
+            {#if hasPingReading}<small>ms</small>{/if}
           </div>
         </article>
 
@@ -380,7 +379,7 @@
             >
               {jitterVal}
             </b>
-            <small>ms</small>
+            {#if hasJitterReading}<small>ms</small>{/if}
           </div>
         </article>
       </div>
@@ -442,7 +441,6 @@
     <header class="sp-history__head">
       <div>
         <h3>{t('historyTitle', undefined, 'speedtest')}</h3>
-        <p>{t('historySubtitle', undefined, 'speedtest')}</p>
       </div>
       {#if historyRows.length > 0 && !previewSample}
         <Button variant="secondary" size="sm" onclick={clearSpeedtestHistory}>
@@ -506,7 +504,7 @@
     border-radius: var(--r-key);
     background: var(--notice-fault-bg);
     color: var(--fault);
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     font-weight: 550;
   }
 
@@ -530,12 +528,6 @@
     color: var(--ink);
   }
 
-  .sp-bench__title p {
-    margin-top: 0.125rem;
-    font-size: 0.8125rem;
-    color: var(--ink-3);
-  }
-
   .sp-phases {
     list-style: none;
     margin: 0 0 0 auto;
@@ -543,7 +535,7 @@
     display: inline-flex;
     align-items: center;
     gap: 1.125rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     flex-wrap: wrap;
   }
@@ -595,7 +587,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 500;
     color: var(--screen-ink-2);
   }
@@ -644,11 +636,11 @@
 
   .sp-metric__num[data-idle='true'] {
     color: var(--screen-ink-2);
-    opacity: 0.42;
+    font: 500 1rem var(--font-sans);
   }
 
   .sp-metric__readout small {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 450;
     color: var(--screen-ink-2);
   }
@@ -682,7 +674,7 @@
   }
 
   .sp-scope__legend small {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 
@@ -708,7 +700,7 @@
     justify-content: space-between;
     align-items: flex-end;
     padding: 0.625rem 0.9375rem 0.625rem 0.5rem;
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
     user-select: none;
   }
@@ -769,12 +761,6 @@
     color: var(--ink);
   }
 
-  .sp-history__head p {
-    margin-top: 0.125rem;
-    font-size: 0.8125rem;
-    color: var(--ink-3);
-  }
-
   .sp-table-wrap {
     overflow-x: auto;
   }
@@ -782,13 +768,13 @@
   .sp-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
   }
 
   .sp-table th {
     font-family: var(--font-sans);
     font-weight: 550;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
     text-align: right;
     padding: 0.5rem 0.875rem;
@@ -821,7 +807,7 @@
   }
 
   .sp-table td small {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     font-weight: 450;
     color: var(--ink-3);
     margin-left: 0.3125rem;

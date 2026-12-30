@@ -1,5 +1,6 @@
 {
   "name": "YAML · JSON · TOML Converter",
+  "summary": "Convert configuration data without rounding large integers.",
   "description": "Three-way YAML, JSON, and TOML converter, formatter, and line/column syntax validator",
   "keywords": "yaml, toml, json, convert, format, config, parse, validate",
   "sourceFormat": "Input Format",

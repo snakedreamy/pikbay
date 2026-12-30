@@ -19,11 +19,15 @@
   let fileName = $state('');
   let fileInputEl: HTMLInputElement | undefined = $state();
   let fileReadSeq = 0;
+  let readFailed = $state(false);
+  let reading = $state(false);
 
   // Release any selected binary buffer and invalidate in-flight `FileReader` loads when switching to decode or editing text
   $effect(() => {
+    void input;
+    fileReadSeq += 1;
+    readFailed = reading = false;
     if (mode === 'decode' || (fileBytes && input !== `[${fileName}]`)) {
-      fileReadSeq += 1;
       if (fileBytes) {
         fileBytes = null;
         fileName = '';
@@ -56,15 +60,23 @@
     const file = target.files?.[0];
     if (!file) return;
     const seq = ++fileReadSeq;
+    readFailed = false;
+    reading = true;
     const reader = new FileReader();
     reader.onload = () => {
       if (seq !== fileReadSeq) return;
+      reading = false;
       if (reader.result instanceof ArrayBuffer) {
         fileBytes = new Uint8Array(reader.result);
         fileName = file.name;
         input = `[${file.name}]`;
         mode = 'encode';
       }
+    };
+    reader.onerror = () => {
+      if (seq !== fileReadSeq) return;
+      reading = false;
+      readFailed = true;
     };
     reader.readAsArrayBuffer(file);
     target.value = '';
@@ -96,13 +108,13 @@
   outputLabel={t('outputLabel', undefined, NS)}
   outputCodeLabel={mode === 'encode' ? (variant === 'urlsafe' ? 'Base64URL' : 'Base64') : 'UTF-8'}
   bind:value={input}
-  output={computed.output}
+  output={reading || readFailed ? '' : computed.output}
   placeholder={mode === 'encode'
     ? t('placeholderEncode', undefined, NS)
     : t('placeholderDecode', undefined, NS)}
-  error={computed.ok ? undefined : t('invalidBase64', undefined, NS)}
+  error={readFailed ? t('readError', undefined, NS) : computed.ok ? undefined : t('invalidBase64', undefined, NS)}
   inputMeta={fileBytes ? `${fileName} · ${formatBytes(fileBytes.byteLength)}` : t('chars', { count: input.length }, NS)}
-  outputMeta={t('bytes', { count: computed.byteLength }, NS)}
+  outputMeta={reading || readFailed ? undefined : t('bytes', { count: computed.byteLength }, NS)}
 >
   {#snippet controls()}
     <div class="b64-left">
@@ -128,6 +140,7 @@
               fileReadSeq += 1;
               fileBytes = null;
               fileName = '';
+              input = '';
             }}
           >
             {t('common.clear')}

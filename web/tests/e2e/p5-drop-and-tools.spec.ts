@@ -204,6 +204,13 @@ test.describe('P5 Encrypted Peer Drop (/drop) & v0.2.0 Toolbox Upgrades', () => 
     await expect(binPanel).toBeVisible();
     await expect(binPanel).toContainText(/SHA-256 Match|SHA-256 匹配/i);
 
+    for (const [side, byte] of [['left', 254], ['right', 255]] as const) {
+      await page.getByTestId(`diff-${side}-file`).setInputFiles({
+        name: 'same.txt', mimeType: 'text/plain', buffer: Buffer.from([65, byte, 66]),
+      });
+    }
+    await expect(binPanel).toContainText(/Binary Contents Differ|二进制内容不一致/);
+
     // Verify offline AES-256-GCM `text-encrypt` starts without pre-filled public passphrase output, then round-trips cleanly
     await page.goto('/tools/text-encrypt', { waitUntil: 'networkidle' });
     await expect(page.locator('.pk-codeblock__pre')).toHaveCount(0);
@@ -212,5 +219,41 @@ test.describe('P5 Encrypted Peer Drop (/drop) & v0.2.0 Toolbox Upgrades', () => 
     await expect(page.locator('.pk-codeblock__pre')).toContainText('PKB1.');
     await page.getByRole('radio', { name: /Decrypt|解密密文/i }).click();
     await expect(page.locator('.pk-codeblock__pre')).toContainText('PresharedKey');
+    // Switch back while the next decryption is pending, then wait for a fresh operation.
+    await page.getByRole('button', { name: /Decrypt Now|立即解密/ }).click();
+    await page.getByRole('radio', { name: /^(Encrypt|加密文本)$/ }).click();
+    await expect(page.locator('.pk-codeblock__pre')).toHaveCount(0);
+    await page.getByRole('button', { name: /Encrypt Now|立即加密/ }).click();
+    await expect(page.locator('.pk-codeblock__pre')).toContainText('PKB1.');
+    await page.locator('#pk-te-input').fill('changed');
+    await expect(page.locator('.pk-codeblock__pre')).toHaveCount(0);
   });
+});
+
+test('does not acknowledge file delivery when the receiver cannot assemble the final blob', async ({ page: sender, context }) => {
+  const receiver = await context.newPage();
+  for (const page of [sender, receiver]) {
+    await page.goto('/drop');
+    await page.evaluate(() => Object.assign(window, { __pikbayForceDropRelay: true }));
+  }
+  await receiver.evaluate(() => {
+    window.Blob = class extends Blob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        if (parts?.[0] instanceof Blob && options?.type === 'application/octet-stream') {
+          throw new Error('Simulated assembly failure');
+        }
+        super(parts, options);
+      }
+    };
+  });
+  await sender.getByTestId('drop-file-input').setInputFiles({
+    name: 'fixture.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(80000),
+  });
+  await sender.getByRole('button', { name: /Generate 6-Digit Code|生成 6 位配对码/ }).click();
+  const code = await sender.getByTestId('drop-generated-code').innerText();
+  await receiver.getByTestId('drop-join-input').fill(code.replace(/\D/g, ''));
+  await receiver.getByRole('button', { name: /Pair & Receive|配对接收/ }).click();
+  await expect(receiver.getByTestId('drop-receive-error')).toContainText(/assemble|组装/, { timeout: 15000 });
+  await expect(sender.getByTestId('drop-send-error')).toBeVisible();
+  await expect(receiver.getByTestId('drop-received-file')).toHaveCount(0);
 });

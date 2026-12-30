@@ -72,7 +72,6 @@ export interface StorageConversionResult {
   diskGap: DiskNominalGap | null;
 }
 
-const SCALE_FACTOR = 1_000_000_000n; // 10^9 fixed-point fractional precision for arbitrary inputs
 const MAX_BYTES_CAP = 1_125_899_906_842_624n * 1_000_000_000n; // 10^9 PiB safety ceiling
 
 function findUnitSpec(unit: StorageUnit): StorageUnitSpec {
@@ -81,27 +80,16 @@ function findUnitSpec(unit: StorageUnit): StorageUnitSpec {
   return found;
 }
 
-/**
- * Parses a positive decimal number string into fixed-point `value * 10^9` as `BigInt`.
- */
-export function parsePositiveDecimalScaled(raw: string): bigint | null {
-  const cleaned = raw.trim().replace(/[,_\s]+/g, '');
-  if (!cleaned) return null;
-  if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return null;
-
-  const unsigned = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
-  const [intPart = '0', fracPart = ''] = unsigned.split('.');
-  const cleanInt = intPart.replace(/^0+/, '') || '0';
-  if (cleanInt.length > 18) return null;
-
-  const fracPadded = fracPart.slice(0, 9).padEnd(9, '0');
-  const tenthDigit = Number(fracPart[9] ?? '0');
-
-  let scaled = BigInt(cleanInt) * SCALE_FACTOR + BigInt(fracPadded);
-  if (tenthDigit >= 5) {
-    scaled += 1n;
-  }
-  return scaled;
+/** Preserve the decimal denominator until after unit multiplication. */
+export function parsePositiveDecimal(raw: string) {
+  const value = raw.trim().replace(/^\+/, '');
+  const parts = value.split('.');
+  const [digits, fraction = ''] = parts;
+  if (parts.length > 2 || (!digits && !fraction) || !/^\d{0,24}$/.test(fraction)) return null;
+  if (digits && !/^(?:\d+|\d{1,3}([, _])\d{3}(?:\1\d{3})*)$/.test(digits)) return null;
+  const whole = digits.replace(/[, _]/g, '').replace(/^0+/, '') || '0';
+  if (whole.length > 18) return null;
+  return { numerator: BigInt(whole + fraction), scale: 10n ** BigInt(fraction.length) };
 }
 
 /**
@@ -144,25 +132,24 @@ export function convertStorageCapacity(
   rawValue: string,
   fromUnit: StorageUnit
 ): StorageConversionResult | null {
-  const scaledVal = parsePositiveDecimalScaled(rawValue);
+  const scaledVal = parsePositiveDecimal(rawValue);
   if (scaledVal === null) return null;
 
   const fromSpec = findUnitSpec(fromUnit);
-  // `scaledBytes = exactBytes * SCALE_FACTOR`
-  const scaledBytes = scaledVal * fromSpec.bytes;
-  const exactBytes = (scaledBytes + SCALE_FACTOR / 2n) / SCALE_FACTOR;
+  const scaledBytes = scaledVal.numerator * fromSpec.bytes;
+  const exactBytes = (scaledBytes + scaledVal.scale / 2n) / scaledVal.scale;
   if (exactBytes > MAX_BYTES_CAP) return null;
 
   const siRows: StorageRow[] = [];
   const iecRows: StorageRow[] = [];
 
   for (const spec of STORAGE_UNIT_SPECS) {
-    const denom = spec.bytes * SCALE_FACTOR;
+    const denom = spec.bytes * scaledVal.scale;
     // Choose adaptive precision: exact integers for B, 4 decimals for common range, 6 for tiny fractions
     const decimals =
       spec.unit === 'B'
         ? 0
-        : scaledBytes > 0n && scaledBytes < denom / 100n
+        : scaledBytes > 0n && scaledBytes * 100n < denom
           ? 6
           : 4;
     const formatted = formatRationalBigInt(scaledBytes, denom, decimals);
@@ -181,7 +168,7 @@ export function convertStorageCapacity(
   const pairedIec = SI_TO_IEC_PAIR[fromUnit];
   if (pairedIec && scaledBytes > 0n) {
     const iecSpec = findUnitSpec(pairedIec);
-    const iecFormatted = formatRationalBigInt(scaledBytes, iecSpec.bytes * SCALE_FACTOR, 2);
+    const iecFormatted = formatRationalBigInt(scaledBytes, iecSpec.bytes * scaledVal.scale, 2);
     const ratio = Number(fromSpec.bytes) / Number(iecSpec.bytes);
     const diffPct = ((1 - ratio) * 100).toFixed(2);
     diskGap = {
@@ -305,13 +292,13 @@ export function computeBandwidthAndEta(params: {
   fileUnit: StorageUnit;
   overhead: OverheadProfile;
 }): BandwidthEtaResult | null {
-  const rateScaled = parsePositiveDecimalScaled(params.rawRate);
-  const sizeScaled = parsePositiveDecimalScaled(params.rawFileSize);
-  if (rateScaled === null || rateScaled <= 0n || sizeScaled === null) {
+  const rateScaled = parsePositiveDecimal(params.rawRate);
+  const sizeScaled = parsePositiveDecimal(params.rawFileSize);
+  if (rateScaled === null || rateScaled.numerator <= 0n || sizeScaled === null) {
     return null;
   }
 
-  const rateNum = Number(rateScaled) / 1e9;
+  const rateNum = Number(rateScaled.numerator) / Number(rateScaled.scale);
   const rawBitsPerSec = rateNum * RATE_UNIT_BITS[params.rateUnit];
   if (!Number.isFinite(rawBitsPerSec) || rawBitsPerSec <= 0) {
     return null;
@@ -322,7 +309,7 @@ export function computeBandwidthAndEta(params: {
   const effectiveBytesPerSec = effectiveBitsPerSec / 8;
 
   const fileSpec = findUnitSpec(params.fileUnit);
-  const fileBytes = (Number(sizeScaled) / 1e9) * Number(fileSpec.bytes);
+  const fileBytes = (Number(sizeScaled.numerator) / Number(sizeScaled.scale)) * Number(fileSpec.bytes);
   if (!Number.isFinite(fileBytes) || fileBytes < 0) {
     return null;
   }

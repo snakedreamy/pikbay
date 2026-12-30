@@ -13,7 +13,7 @@
   import './features/tools/registry';
   import ToolWorkbenchPage from './features/tools/ToolWorkbenchPage.svelte';
   import ToolsIndexPage from './features/tools/ToolsIndexPage.svelte';
-  import { fetchAppMeta, type AppMeta } from './lib/api';
+  import { ApiHttpError, fetchAppMeta, type AppMeta } from './lib/api';
   import { t } from './lib/i18n/index.svelte';
   import { DEV_UI_ENABLED, getRoute, navigate } from './lib/router.svelte';
   import AppShell from './shell/AppShell.svelte';
@@ -21,6 +21,8 @@
 
   let meta = $state<AppMeta | null>(null);
   let paletteOpen = $state(false);
+  let channel: BroadcastChannel | undefined;
+  let sessionEpoch = 0;
   let authBootstrapped = $state(false);
 
   const route = $derived(getRoute());
@@ -30,8 +32,10 @@
   );
 
   async function refreshMeta(signal?: AbortSignal) {
+    const epoch = ++sessionEpoch;
     try {
       const data = await fetchAppMeta(signal);
+      if (epoch !== sessionEpoch || signal?.aborted) return;
       meta = data;
       if (data.title) {
         document.title = data.title;
@@ -49,7 +53,9 @@
    * (where the server never received `POST /api/auth/logout` and the cookie is still valid)
    * cannot silently re-unlock the protected UI behind the user's back.
    */
-  function handleSessionInvalidated() {
+  function handleSessionInvalidated(notify = true) {
+    sessionEpoch++;
+    if (notify && !requiresLogin) channel?.postMessage('lock');
     paletteOpen = false;
     clearDashboardBookmarksCache();
     meta = meta
@@ -61,7 +67,7 @@
           },
         }
       : {
-          version: '0.3.1',
+          version: '',
           commit: '',
           title: 'pikbay',
           auth: { enabled: true, authenticated: false },
@@ -71,8 +77,36 @@
 
   onMount(() => {
     const ctrl = new AbortController();
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('pikbay:session');
+        channel.onmessage = ({ data }) => {
+          if (data === 'lock' && meta?.auth.enabled !== false) handleSessionInvalidated(false);
+        };
+      } catch {
+        // Restricted browser contexts can deny messaging; focus revalidation still works.
+      }
+    }
+    // Revalidate only an open session; a stale response must never unlock a locally locked tab.
+    const checkSession = async () => {
+      if (document.hidden || !meta?.auth.enabled || requiresLogin) return;
+      const epoch = sessionEpoch;
+      try {
+        const current = await fetchAppMeta(ctrl.signal);
+        if (epoch === sessionEpoch && !current.auth.authenticated) handleSessionInvalidated();
+      } catch {
+        // Network loss is not evidence of revocation.
+      }
+    };
+    window.addEventListener('focus', checkSession);
+    window.addEventListener('pageshow', checkSession);
     refreshMeta(ctrl.signal);
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      channel?.close();
+      window.removeEventListener('focus', checkSession);
+      window.removeEventListener('pageshow', checkSession);
+    };
   });
 
   // Warm the bookmark search index once authenticated so pressing `/` from `/tools` or `/speedtest`
@@ -84,7 +118,9 @@
       return;
     }
     const ctrl = new AbortController();
-    ensureDashboardBookmarksLoaded(ctrl.signal).catch(() => {});
+    ensureDashboardBookmarksLoaded(ctrl.signal).catch((err) => {
+      if (!ctrl.signal.aborted && err instanceof ApiHttpError && err.status === 401) handleSessionInvalidated();
+    });
     return () => ctrl.abort();
   });
 </script>

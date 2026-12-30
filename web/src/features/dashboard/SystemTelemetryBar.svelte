@@ -38,7 +38,7 @@
   }: Props = $props();
 
   let liveSnapshot = $state<SystemTelemetrySnapshot | null>(null);
-  let selectedDiskIdx = $state(0);
+  let selectedDiskPath = $state<string>();
 
   const snapshot = $derived<SystemTelemetrySnapshot | null>(
     !systemEnabled
@@ -49,10 +49,9 @@
   );
 
   const disks = $derived(snapshot?.disks ?? []);
-  const safeDiskIdx = $derived(
-    disks.length === 0 ? 0 : Math.min(selectedDiskIdx, disks.length - 1)
+  const activeDisk = $derived<DiskTelemetry | undefined>(
+    disks.find((d) => d.path === selectedDiskPath) ?? disks[0]
   );
-  const activeDisk = $derived<DiskTelemetry | undefined>(disks[safeDiskIdx]);
 
   const coreBuckets = $derived<CoreBucket[]>(
     perCoreEnabled && snapshot?.cpu?.perCore
@@ -299,16 +298,16 @@
             </span>
           {:else if disks.length <= MAX_INLINE_DISK_TABS}
             <div class="sys-disk-tabs" role="tablist">
-              {#each disks as d, idx (`${d.path}:${d.label}`)}
+              {#each disks as d (`${d.path}:${d.label}`)}
                 {@const warn = Boolean(d.error) || d.percent >= 90}
                 <button
                   type="button"
                   role="tab"
                   class="sys-disk-tab mono"
-                  aria-selected={idx === safeDiskIdx ? 'true' : 'false'}
+                  aria-selected={d.path === activeDisk.path ? 'true' : 'false'}
                   data-warn={warn ? 'true' : undefined}
                   title={formatDiskTooltip(d)}
-                  onclick={() => (selectedDiskIdx = idx)}
+                  onclick={() => (selectedDiskPath = d.path)}
                 >
                   {d.label}
                 </button>
@@ -321,13 +320,13 @@
                 class="sys-disk-select mono"
                 aria-label={t('selectDiskAria', undefined, 'dashboard')}
                 title={formatDiskTooltip(activeDisk)}
-                value={String(safeDiskIdx)}
+                value={activeDisk.path}
                 onchange={(e) => {
-                  selectedDiskIdx = Number((e.currentTarget as HTMLSelectElement).value) || 0;
+                  selectedDiskPath = e.currentTarget.value;
                 }}
               >
-                {#each disks as d, idx (`${d.path}:${d.label}`)}
-                  <option value={String(idx)}>
+                {#each disks as d (`${d.path}:${d.label}`)}
+                  <option value={d.path}>
                     {d.label} ({d.error ? '!' : fmtPct(d.percent)})
                   </option>
                 {/each}

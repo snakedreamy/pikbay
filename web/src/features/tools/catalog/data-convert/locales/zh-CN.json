@@ -1,5 +1,6 @@
 {
   "name": "YAML · JSON · TOML 互转",
+  "summary": "转换配置数据的格式并检查语法，保留大整数的原始精度。",
   "description": "YAML、JSON、TOML 三向配置互转、格式化排版与精确行列语法校验",
   "keywords": "yaml, toml, json, 转换, 格式化, 配置文件, 语法校验",
   "sourceFormat": "输入格式",

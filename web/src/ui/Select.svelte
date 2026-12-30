@@ -79,7 +79,7 @@
     border-radius: var(--r-key);
     background: var(--plate);
     color: var(--ink);
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: pointer;
     box-shadow:

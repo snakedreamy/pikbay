@@ -79,19 +79,32 @@
     });
   }
 
+  let readId = 0;
+  let reading = $state(false);
+
   async function importCertFile(file: File) {
+    const id = ++readId;
+    reading = false;
     fileError = '';
     if (file.size > MAX_CERT_FILE_BYTES) {
       fileError = t('errFileTooLarge', undefined, NS);
       return;
     }
-    const buf = new Uint8Array(await file.arrayBuffer());
-    selectedDocIdx = 0;
-    if (buf[0] === 0x30) {
-      binaryOverride = { fileName: file.name, bytes: buf };
-    } else {
-      binaryOverride = null;
-      pemInput = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    reading = true;
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      if (id !== readId) return;
+      selectedDocIdx = 0;
+      if (buf[0] === 0x30) {
+        binaryOverride = { fileName: file.name, bytes: buf };
+      } else {
+        pemInput = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        binaryOverride = null;
+      }
+    } catch {
+      if (id === readId) fileError = t('readError', undefined, NS);
+    } finally {
+      if (id === readId) reading = false;
     }
   }
 
@@ -122,6 +135,8 @@
         variant="secondary"
         size="sm"
         onclick={() => {
+          readId++;
+          reading = false;
           binaryOverride = null;
           fileError = '';
           selectedDocIdx = 0;
@@ -134,6 +149,8 @@
         variant="secondary"
         size="sm"
         onclick={() => {
+          readId++;
+          reading = false;
           binaryOverride = null;
           fileError = '';
           selectedDocIdx = 0;
@@ -166,6 +183,8 @@
           variant="secondary"
           size="sm"
           onclick={() => {
+            readId++;
+            reading = false;
             binaryOverride = null;
           }}
         >
@@ -195,6 +214,8 @@
           fileError || (!inspectResult.ok && inspectResult.error !== 'empty')
         )}
         oninput={() => {
+          readId++;
+          reading = false;
           fileError = '';
           selectedDocIdx = 0;
         }}
@@ -204,7 +225,7 @@
     <Badge tone="danger" dot>{fileError}</Badge>
   {/if}
 
-  {#if inspectResult.ok && inspectResult.documents.length > 1}
+  {#if !fileError && !reading && inspectResult.ok && inspectResult.documents.length > 1}
     <div class="ci-chain">
       <span class="ci-label">{t('chainSelectLabel', { count: inspectResult.documents.length }, NS)}</span>
       <Segmented
@@ -217,7 +238,7 @@
     </div>
   {/if}
 
-  {#if activeDoc}
+  {#if activeDoc && !fileError && !reading}
     <section class="screen ci-screen">
       <div class="ci-screen__top">
         <div class="ci-screen__badges">
@@ -268,65 +289,68 @@
       {/if}
     </section>
 
-    <dl class="glass ci-table">
-      <div class="ci-row">
-        <dt>{t('rowSubject', undefined, NS)}</dt>
-        <dd class="mono">{activeDoc.subjectSummary || t('emptyField', undefined, NS)}</dd>
-        <CopyButton text={activeDoc.subjectSummary} />
-      </div>
-
-      {#if activeDoc.kind === 'certificate'}
+    <details>
+      <summary>{t('details', undefined, NS)}</summary>
+      <dl class="glass ci-table">
         <div class="ci-row">
-          <dt>{t('rowIssuer', undefined, NS)}</dt>
-          <dd class="mono">{activeDoc.issuerSummary || t('emptyField', undefined, NS)}</dd>
-          <CopyButton text={activeDoc.issuerSummary} />
+          <dt>{t('rowSubject', undefined, NS)}</dt>
+          <dd class="mono">{activeDoc.subjectSummary || t('emptyField', undefined, NS)}</dd>
+          <CopyButton text={activeDoc.subjectSummary} />
+        </div>
+
+        {#if activeDoc.kind === 'certificate'}
+          <div class="ci-row">
+            <dt>{t('rowIssuer', undefined, NS)}</dt>
+            <dd class="mono">{activeDoc.issuerSummary || t('emptyField', undefined, NS)}</dd>
+            <CopyButton text={activeDoc.issuerSummary} />
+          </div>
+
+          <div class="ci-row">
+            <dt>{t('rowNotBefore', undefined, NS)}</dt>
+            <dd class="mono">{activeDoc.notBeforeLocal} ({activeDoc.notBeforeIso})</dd>
+            <CopyButton text={activeDoc.notBeforeIso} />
+          </div>
+
+          <div class="ci-row">
+            <dt>{t('rowNotAfter', undefined, NS)}</dt>
+            <dd class="mono">{activeDoc.notAfterLocal} ({activeDoc.notAfterIso})</dd>
+            <CopyButton text={activeDoc.notAfterIso} />
+          </div>
+
+          <div class="ci-row">
+            <dt>{t('rowSerial', undefined, NS)}</dt>
+            <dd class="mono">{activeDoc.serialHex}</dd>
+            <CopyButton text={activeDoc.serialHex} />
+          </div>
+        {/if}
+
+        <div class="ci-row">
+          <dt>{t('rowPubKey', undefined, NS)}</dt>
+          <dd class="mono">{activeDoc.publicKeyDetail} · {activeDoc.signatureAlgorithm}</dd>
+          <CopyButton text={`${activeDoc.publicKeyDetail} (${activeDoc.signatureAlgorithm})`} />
+        </div>
+
+        {#if activeDoc.keyUsages.length > 0 || activeDoc.extKeyUsages.length > 0}
+          <div class="ci-row">
+            <dt>{t('rowUsages', undefined, NS)}</dt>
+            <dd>{[...activeDoc.keyUsages, ...activeDoc.extKeyUsages].join(' · ')}</dd>
+            <CopyButton text={[...activeDoc.keyUsages, ...activeDoc.extKeyUsages].join(', ')} />
+          </div>
+        {/if}
+
+        <div class="ci-row">
+          <dt>{t('rowSha256', undefined, NS)}</dt>
+          <dd class="mono ci-row__fp" data-testid="ci-sha256-fp">{activeDoc.sha256Fingerprint}</dd>
+          <CopyButton text={activeDoc.sha256Fingerprint} />
         </div>
 
         <div class="ci-row">
-          <dt>{t('rowNotBefore', undefined, NS)}</dt>
-          <dd class="mono">{activeDoc.notBeforeLocal} ({activeDoc.notBeforeIso})</dd>
-          <CopyButton text={activeDoc.notBeforeIso} />
+          <dt>{t('rowSha1', undefined, NS)}</dt>
+          <dd class="mono">{activeDoc.sha1Fingerprint}</dd>
+          <CopyButton text={activeDoc.sha1Fingerprint} />
         </div>
-
-        <div class="ci-row">
-          <dt>{t('rowNotAfter', undefined, NS)}</dt>
-          <dd class="mono">{activeDoc.notAfterLocal} ({activeDoc.notAfterIso})</dd>
-          <CopyButton text={activeDoc.notAfterIso} />
-        </div>
-
-        <div class="ci-row">
-          <dt>{t('rowSerial', undefined, NS)}</dt>
-          <dd class="mono">{activeDoc.serialHex}</dd>
-          <CopyButton text={activeDoc.serialHex} />
-        </div>
-      {/if}
-
-      <div class="ci-row">
-        <dt>{t('rowPubKey', undefined, NS)}</dt>
-        <dd class="mono">{activeDoc.publicKeyDetail} · {activeDoc.signatureAlgorithm}</dd>
-        <CopyButton text={`${activeDoc.publicKeyDetail} (${activeDoc.signatureAlgorithm})`} />
-      </div>
-
-      {#if activeDoc.keyUsages.length > 0 || activeDoc.extKeyUsages.length > 0}
-        <div class="ci-row">
-          <dt>{t('rowUsages', undefined, NS)}</dt>
-          <dd>{[...activeDoc.keyUsages, ...activeDoc.extKeyUsages].join(' · ')}</dd>
-          <CopyButton text={[...activeDoc.keyUsages, ...activeDoc.extKeyUsages].join(', ')} />
-        </div>
-      {/if}
-
-      <div class="ci-row">
-        <dt>{t('rowSha256', undefined, NS)}</dt>
-        <dd class="mono ci-row__fp" data-testid="ci-sha256-fp">{activeDoc.sha256Fingerprint}</dd>
-        <CopyButton text={activeDoc.sha256Fingerprint} />
-      </div>
-
-      <div class="ci-row">
-        <dt>{t('rowSha1', undefined, NS)}</dt>
-        <dd class="mono">{activeDoc.sha1Fingerprint}</dd>
-        <CopyButton text={activeDoc.sha1Fingerprint} />
-      </div>
-    </dl>
+      </dl>
+    </details>
   {/if}
 </div>
 
@@ -361,7 +385,7 @@
   }
 
   .ci-label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -402,7 +426,7 @@
   }
 
   .ci-sans__lbl {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink-2);
   }
@@ -420,7 +444,7 @@
     padding: 0.1875rem 0.5rem;
     border-radius: 0.25rem;
     border: 1px solid var(--screen-line);
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink);
   }
 
@@ -429,6 +453,8 @@
     font-weight: 700;
     color: var(--screen-mint);
   }
+
+  summary { cursor: pointer; font-weight: 600; padding: 0.5rem 0; }
 
   .ci-table {
     margin: 0;
@@ -448,12 +474,12 @@
   }
 
   .ci-row dt {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
   .ci-row dd {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--ink);
     word-break: break-all;
   }

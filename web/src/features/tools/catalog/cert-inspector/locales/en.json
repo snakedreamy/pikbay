@@ -1,5 +1,6 @@
 {
   "name": "X.509 Certificate & CSR Inspector",
+  "summary": "Inspect certificate domains, public keys and validity dates.",
   "description": "Offline ASN.1 DER parser for X.509 certificate chains and PKCS#10 CSRs with SANs, expiry countdown, key strength, and SHA-256 fingerprints",
   "keywords": "x509, tls, ssl, certificate, pem, crt, der, csr, san, asn1, fingerprint",
   "sampleCertBtn": "Sample X.509 Cert",
@@ -33,5 +34,7 @@
   "subjectEmptySanOnly": "Empty Subject DN (SAN-only certificate)",
   "errInvalidPem": "Input is not valid PEM Base64 or DER binary data",
   "errUnsupportedAsn1": "Malformed ASN.1 DER or unrecognized X.509 / PKCS#10 structure",
-  "errFileTooLarge": "Certificate file exceeds 16 MiB cap"
+  "errFileTooLarge": "Certificate file exceeds 16 MiB cap",
+  "details": "Certificate details & fingerprints",
+  "readError": "Cannot read this certificate file."
 }

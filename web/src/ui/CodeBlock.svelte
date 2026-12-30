@@ -3,6 +3,7 @@
 
   interface Props {
     code: string;
+    displayCode?: string;
     label?: string;
     meta?: string;
     copyable?: boolean;
@@ -12,6 +13,7 @@
 
   let {
     code,
+    displayCode,
     label,
     meta,
     copyable = true,
@@ -36,7 +38,7 @@
       {/if}
     </div>
   {/if}
-  <pre class="pk-codeblock__pre mono" class:pk-codeblock__pre--wrap={wrap}><code>{code}</code></pre>
+  <pre class="pk-codeblock__pre mono" class:pk-codeblock__pre--wrap={wrap}><code>{displayCode ?? code}</code></pre>
 </div>
 
 <style>
@@ -68,7 +70,7 @@
     margin: 0;
     padding: 0.75rem 0.8125rem;
     overflow-x: auto;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     line-height: 1.6;
     color: var(--ink);
   }

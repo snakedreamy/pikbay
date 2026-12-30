@@ -876,23 +876,13 @@ function isAcceptedPbocVariant(
   for (const conv of [convYuan, convTrad]) {
     const bases = [conv.uppercase, conv.prefixedUppercase];
     for (const b of bases) {
-      candidates.add(b);
-      if (conv.jiao > 0 && conv.fen === 0) {
-        candidates.add(`${b}整`);
-        candidates.add(`${b}正`);
-      }
-      const noWanZero = b.replace(/万零(?=[壹贰叁肆伍陆柒捌玖]仟)/g, '万');
-      candidates.add(noWanZero);
-
+      const variants = new Set([b, b.replace(/万零(?=[壹贰叁肆伍陆柒捌玖]仟)/g, '万')]);
       if (conv.integerDigits !== '0' && conv.integerDigits.endsWith('0') && conv.jiao > 0) {
-        for (const variant of [b, noWanZero]) {
-          const withYuanZero = variant.replace(/([元圆])(?=[壹贰叁肆伍陆柒捌玖]角)/, '$1零');
-          candidates.add(withYuanZero);
-          if (conv.fen === 0) {
-            candidates.add(`${withYuanZero}整`);
-            candidates.add(`${withYuanZero}正`);
-          }
-        }
+        for (const v of [...variants]) variants.add(v.replace(/([元圆])(?=[壹贰叁肆伍陆柒捌玖]角)/, '$1零'));
+      }
+      for (const v of variants) {
+        candidates.add(v);
+        if (conv.jiao > 0 && conv.fen === 0) candidates.add(v + (v.includes('圆') ? '正' : '整'));
       }
     }
   }

@@ -1,5 +1,6 @@
 {
   "name": "密码 / Token 生成",
+  "summary": "批量生成随机密码或访问令牌，可自定义长度和字符范围。",
   "description": "基于 CSPRNG 拒绝采样的无偏随机密钥生成，实时计算香农熵值",
   "keywords": "密码, 密钥, token, 随机, 熵值",
   "lengthLabel": "长度",

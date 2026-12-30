@@ -1,6 +1,5 @@
 {
   "title": "受保护控制台",
-  "subtitle": "当前实例已启用访问验证，请登录以查看节点与遥测信息",
   "username": "用户名",
   "usernamePlaceholder": "输入配置中的用户名",
   "password": "访问密码",

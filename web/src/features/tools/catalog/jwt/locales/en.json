@@ -1,5 +1,6 @@
 {
   "name": "JWT Inspector",
+  "summary": "Read claims and expiry dates without verifying the signature.",
   "description": "Decode JWT header and payload offline with local timezone exp/iat timestamps (no signature verification)",
   "keywords": "jwt, json web token, claims, bearer, decode",
   "inputLabel": "JWT String (Bearer prefix stripped automatically; decoded offline without signature verification)",

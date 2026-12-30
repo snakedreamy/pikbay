@@ -7,39 +7,27 @@
     getAllToolMetas,
     getCategoryLabel,
     TOOL_CATEGORY_IDS,
-    toolDescription,
     toolName,
   } from './registry';
-  import type { ToolCategory, ToolSummary } from './types';
+  import type { ToolCategory, ToolMeta } from './types';
 
   let selectedCategory = $state<string>('all');
   let starredOnly = $state(false);
 
   const locale = $derived(getLocale());
 
-  const allSummaries = $derived.by<ToolSummary[]>(() =>
-    getAllToolMetas().map((m) => ({
-      id: m.id,
-      category: m.category,
-      order: m.order,
-      icon: m.icon,
-      badge: m.badge,
-      name: toolName(m.id),
-      description: toolDescription(m.id),
-    }))
-  );
-
+  const tools = getAllToolMetas();
   const favIds = $derived(getFavoriteToolIds());
 
   const starredItems = $derived(
-    allSummaries.filter((item) => favIds.includes(item.id))
+    tools.filter((item) => favIds.includes(item.id))
   );
 
   // List only categories that currently contain registered tools (scales automatically as new categories are populated)
   const populatedCategories = $derived.by(() => {
-    const out: Array<{ id: ToolCategory; label: string; items: ToolSummary[] }> = [];
+    const out: Array<{ id: ToolCategory; label: string; items: ToolMeta[] }> = [];
     for (const catId of TOOL_CATEGORY_IDS) {
-      const items = allSummaries.filter((tItem) => tItem.category === catId);
+      const items = tools.filter((tItem) => tItem.category === catId);
       if (items.length > 0) {
         out.push({
           id: catId,
@@ -54,7 +42,7 @@
   const categorySelectOptions = $derived([
     {
       value: 'all',
-      label: t('allCategories', { count: allSummaries.length }, 'tools'),
+      label: t('allCategories', { count: tools.length }, 'tools'),
     },
     ...populatedCategories.map((c) => ({
       value: c.id,
@@ -84,7 +72,7 @@
       return [{ key: found.id, title: found.label, items: found.items }];
     }
 
-    const sections: Array<{ key: string; title: string; items: ToolSummary[] }> = [];
+    const sections: Array<{ key: string; title: string; items: ToolMeta[] }> = [];
     if (starredItems.length > 0) {
       sections.push({
         key: 'starred',
@@ -106,10 +94,7 @@
 <div class="tools-index">
   <!-- Frameless header bar keeping raised card elevation strictly for clickable tool cards -->
   <header class="tools-bar">
-    <div class="tools-bar__title">
-      <h2>{t('title', undefined, 'tools')}</h2>
-      <p>{t('subtitle', { count: allSummaries.length }, 'tools')}</p>
-    </div>
+    <h2>{t('title', undefined, 'tools')}</h2>
 
     <div class="tools-bar__controls">
       <Button
@@ -118,7 +103,7 @@
         onclick={() => (starredOnly = !starredOnly)}
       >
         <Icon name="star" size="xs" />
-        <span>{t('onlyStarred', { count: starredItems.length }, 'tools')}</span>
+        <span>{t(starredItems.length ? 'onlyStarred' : 'starred', { count: starredItems.length }, 'tools')}</span>
       </Button>
 
       <div class="tools-bar__select">
@@ -151,24 +136,28 @@
           <div class="tools-grid">
             {#each section.items as item (`${section.key}:${item.id}`)}
               {@const starred = isFavoriteTool(item.id)}
+              {@const name = toolName(item.id)}
               <article class="plate tool-card">
                 <span class="well tool-card__icon" aria-hidden="true">
                   <Icon name={item.icon} size="md" />
                 </span>
 
-                <a
-                  href={`/tools/${item.id}`}
-                  class="tool-card__link"
-                  onclick={(e) => {
-                    e.preventDefault();
-                    navigate(`/tools/${item.id}`);
-                  }}
-                >
-                  <h4 class="tool-card__name">{item.name}</h4>
-                </a>
-
+                <h4 class="tool-card__name">
+                  <a
+                    href={`/tools/${item.id}`}
+                    class="tool-card__link"
+                    title={name}
+                    aria-describedby={`summary-${section.key}-${item.id}`}
+                    onclick={(e) => {
+                      e.preventDefault();
+                      navigate(`/tools/${item.id}`);
+                    }}
+                  >{name}</a>
+                </h4>
                 <span class="tool-card__badge mono">{item.badge}</span>
-                <p class="tool-card__desc">{item.description}</p>
+                <p class="tool-card__summary" id={`summary-${section.key}-${item.id}`}>
+                  {t('summary', undefined, `tool:${item.id}`)}
+                </p>
 
                 <button
                   type="button"
@@ -206,17 +195,11 @@
     flex-wrap: wrap;
   }
 
-  .tools-bar__title h2 {
+  .tools-bar h2 {
     font-size: 1.4375rem;
     font-weight: 700;
     line-height: 1.25;
     color: var(--ink);
-  }
-
-  .tools-bar__title p {
-    margin-top: 0.1875rem;
-    font-size: 0.84375rem;
-    color: var(--ink-3);
   }
 
   .tools-bar__controls {
@@ -274,7 +257,6 @@
     gap: var(--gap);
   }
 
-  /* Matches BookmarkCard 2-column icon-spanning grid with stretched link for full-card clickability */
   .tool-card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -323,8 +305,10 @@
   }
 
   .tool-card__link {
-    align-self: end;
-    min-width: 0;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tool-card__link::after {
@@ -336,14 +320,12 @@
   }
 
   .tool-card__name {
+    align-self: end;
+    margin-inline-end: 1.875rem;
     font-size: 1rem;
     font-weight: 650;
     line-height: 1.3;
     color: var(--ink);
-    padding-right: 1.625rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .tool-card__badge {
@@ -352,32 +334,26 @@
     font-weight: 500;
     line-height: 1.45;
     color: var(--ink-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .tool-card__desc {
+  .tool-card__summary {
     grid-column: 1 / -1;
     margin-top: 0.625rem;
-    font-size: 0.8125rem;
-    color: var(--ink-3);
+    min-height: 2lh;
+    font-size: var(--text-sm);
     line-height: 1.48;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    min-height: 2.4em;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+    color: var(--ink-3);
   }
 
   .tool-card__star {
     position: absolute;
-    top: 0.875rem;
-    right: 0.875rem;
+    top: 0.5rem;
+    right: 0.5rem;
     z-index: 2;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 2.5rem;
+    height: 2.5rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -425,6 +401,7 @@
     }
     .tools-bar__select {
       flex: 1;
+      min-width: 0;
     }
     .tools-grid {
       grid-template-columns: minmax(0, 1fr);

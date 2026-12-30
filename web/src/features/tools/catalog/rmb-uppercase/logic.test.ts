@@ -6,6 +6,12 @@ import {
 } from './logic';
 
 describe('rmb-uppercase logic', () => {
+  it('combines accepted wan and jiao variants under strict validation', () => {
+    for (const input of ['壹拾万柒仟元伍角整', '壹拾万零柒仟元伍角整', '壹拾万柒仟圆伍角正']) {
+      expect(parseRmbUppercase(input, { strictPboc: true })).toMatchObject({ ok: true, plainNumeric: '107000.50' });
+    }
+  });
+
   it('matches all 6 official PBOC settlement voucher examples & VAT e-invoice cases', () => {
     const cases: ReadonlyArray<[string, string]> = [
       ['1409.50', '壹仟肆佰零玖元伍角'],

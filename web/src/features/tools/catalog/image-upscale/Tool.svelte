@@ -422,7 +422,6 @@
             {tr('choose')}
           </Button>
           <p>{tr('hint')}</p>
-          <span class="mono">PNG · WebP · JPEG / 256 MiB · 32K / 400 MP</span>
         </div>
         {#if sample}
           <button class="sample" onclick={() => sample && load(sample, 'alpine.jpg')}>
@@ -546,12 +545,7 @@
     align-items: center;
     gap: 0.75rem;
     font-size: var(--text-base);
-  }
-  .drop .mono {
-    color: var(--screen-ink-2);
-    font-size: 0.6875rem;
-  }
-  .sample {
+  }  .sample {
     padding: 0;
     border: none;
     background: none;

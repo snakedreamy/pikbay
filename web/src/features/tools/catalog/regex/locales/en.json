@@ -1,5 +1,6 @@
 {
   "name": "Regex Tester",
+  "summary": "Highlight matches in sample text and inspect capture groups.",
   "description": "Highlight match spans, inspect numbered & named capture groups with Web Worker ReDoS timeout protection",
   "keywords": "regex, regexp, pattern, match, capture, groups",
   "patternLabel": "Regular Expression",

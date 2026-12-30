@@ -40,6 +40,21 @@ describe('docker run / podman run -> compose.yaml & Podman Quadlet converter', (
     expect(res.quadletUnit).toContain('WantedBy=default.target');
   });
 
+  it('never upgrades false or malformed boolean flags and handles explicit short values', () => {
+    for (const v of ['0', 'False', 'FALSE', 'f', 'F', 'false']) {
+      const res = convertDockerRun(`docker run --privileged=${v} -it=${v} -p=8080:80 -e=A=B app`);
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+      expect(res.composeYaml).not.toMatch(/privileged|tty:/);
+      expect(res.quadletUnit).not.toContain('--privileged');
+      expect(res.quadletUnit).toContain('PublishPort=8080:80');
+      expect(res.composeYaml).toContain('"A=B"');
+    }
+    for (const flag of ['--privileged=yes', '--privileged=', '-P=maybe', '--network a --net=b']) {
+      expect(convertDockerRun(`docker run ${flag} app`).ok).toBe(false);
+    }
+  });
+
   it('handles combined short flags (-dit, -p8080:80) and trailing container exec args', () => {
     const tokens = tokenizeShellCommand(
       `docker run -dit -p8080:80 -e "MSG=hello world" alpine:3.21 sh -c "echo ok"`

@@ -204,6 +204,12 @@ function deriveServiceName(image: string): string {
   return sanitized || 'app';
 }
 
+function parseBooleanFlag(flag: string, value?: string): boolean {
+  if (value === undefined || /^(1|t|T|true|True|TRUE)$/.test(value)) return true;
+  if (/^(0|f|F|false|False|FALSE)$/.test(value)) return false;
+  throw new Error(`Invalid boolean value for ${flag}`);
+}
+
 export function parseContainerRunTokens(tokens: readonly string[]): ParsedContainerRun {
   let idx = 0;
   while (idx < tokens.length && tokens[idx] === 'sudo') idx += 1;
@@ -287,6 +293,9 @@ export function parseContainerRunTokens(tokens: readonly string[]): ParsedContai
           break;
         case '--network':
         case '--net':
+          if (state.network !== undefined) {
+            throw new Error('Multiple networks require manual configuration; no network was discarded');
+          }
           state.network = val();
           break;
         case '--hostname':
@@ -305,25 +314,26 @@ export function parseContainerRunTokens(tokens: readonly string[]): ParsedContai
           state.entrypoint = val();
           break;
         case '--read-only':
-          state.readOnly = inlineVal !== 'false';
+          state.readOnly = parseBooleanFlag(flag, inlineVal);
           break;
         case '--init':
-          state.init = inlineVal !== 'false';
+          state.init = parseBooleanFlag(flag, inlineVal);
           break;
         case '--publish-all':
-          state.publishAll = inlineVal !== 'false';
+          state.publishAll = parseBooleanFlag(flag, inlineVal);
           break;
         case '--detach':
         case '--rm':
+          parseBooleanFlag(flag, inlineVal);
           break;
         case '--interactive':
-          state.interactive = inlineVal !== 'false';
+          state.interactive = parseBooleanFlag(flag, inlineVal);
           break;
         case '--tty':
-          state.tty = inlineVal !== 'false';
+          state.tty = parseBooleanFlag(flag, inlineVal);
           break;
         case '--privileged':
-          state.privileged = inlineVal !== 'false';
+          state.privileged = parseBooleanFlag(flag, inlineVal);
           break;
         case '--cap-drop':
           state.capDrop.push(val());
@@ -382,14 +392,17 @@ export function parseContainerRunTokens(tokens: readonly string[]): ParsedContai
     for (let c = 0; c < chars.length; c += 1) {
       const ch = chars[c];
       if (BOOL_SHORT_FLAGS.has(ch)) {
-        if (ch === 'i') state.interactive = true;
-        if (ch === 't') state.tty = true;
-        if (ch === 'P') state.publishAll = true;
+        const explicit = chars[c + 1] === '=';
+        const enabled = parseBooleanFlag(`-${ch}`, explicit ? chars.slice(c + 2) : undefined);
+        if (ch === 'i') state.interactive = enabled;
+        if (ch === 't') state.tty = enabled;
+        if (ch === 'P') state.publishAll = enabled;
+        if (explicit) break;
         continue;
       }
       if (VALUE_SHORT_FLAGS.has(ch)) {
         const rest = chars.slice(c + 1);
-        const v = rest.length > 0 ? rest : takeNextVal(`-${ch}`);
+        const v = rest.length > 0 ? rest.replace(/^=/, '') : takeNextVal(`-${ch}`);
         if (ch === 'p') state.ports.push(v);
         else if (ch === 'v') state.volumes.push(v);
         else if (ch === 'e') state.env.push(v);

@@ -1,5 +1,6 @@
 {
   "name": "Hash Digest",
+  "summary": "Calculate text hashes and display them in hex or Base64.",
   "description": "Compute MD5, SHA-1, SHA-256, SHA-384, and SHA-512 digests simultaneously",
   "keywords": "hash, digest, md5, sha1, sha256, sha512",
   "inputLabel": "Input Text (UTF-8)",

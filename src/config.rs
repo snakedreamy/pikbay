@@ -549,6 +549,11 @@ impl Config {
                 "speedtest.per_ip_concurrency must be >= 1".to_string(),
             ));
         }
+        if raw.speedtest.global_concurrency > tokio::sync::Semaphore::MAX_PERMITS {
+            return Err(ConfigError::Validation(
+                "speedtest.global_concurrency exceeds the supported concurrency limit".to_string(),
+            ));
+        }
         if raw.speedtest.global_concurrency < raw.speedtest.per_ip_concurrency {
             return Err(ConfigError::Validation(
                 "speedtest.global_concurrency must be >= per_ip_concurrency".to_string(),
@@ -839,19 +844,10 @@ pub fn extract_url_host(url: &str) -> Result<&str, &'static str> {
 
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host_port = authority.rsplit('@').next().unwrap_or("");
-    let host = if host_port.starts_with('[') {
-        match host_port.find(']') {
-            Some(end) if end > 1 => &host_port[1..end],
-            _ => return Err("invalid IPv6 host literal"),
-        }
-    } else {
-        host_port.split(':').next().unwrap_or("")
-    };
-
-    if host.is_empty() {
-        return Err("missing hostname");
+    if authority.contains('\\') {
+        return Err("invalid authority");
     }
-
+    validate_host_port(host_port)?;
     Ok(host_port)
 }
 
@@ -871,33 +867,38 @@ pub fn normalize_allowed_host(raw: &str) -> Result<String, &'static str> {
         return Err("host must not contain paths, whitespace, or URL delimiters");
     }
 
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with('[') {
-        let Some(end) = lower.find(']') else {
-            return Err("IPv6 host literal is missing closing `]`");
-        };
-        if end <= 1 {
-            return Err("IPv6 host literal must not be empty");
-        }
-        let tail = &lower[end + 1..];
-        if !tail.is_empty() {
-            let Some(port_str) = tail.strip_prefix(':') else {
-                return Err("invalid suffix after IPv6 host literal");
-            };
-            port_str
-                .parse::<u16>()
-                .map_err(|_| "port must be in 1..=65535")?;
-        }
-    } else if let Some((host, port_str)) = lower.rsplit_once(':') {
-        if host.is_empty() || host.contains(':') {
-            return Err("invalid host:port format");
-        }
-        port_str
-            .parse::<u16>()
-            .map_err(|_| "port must be in 1..=65535")?;
-    }
+    validate_host_port(trimmed)?;
+    Ok(trimmed.to_ascii_lowercase())
+}
 
-    Ok(lower)
+fn validate_host_port(authority: &str) -> Result<(), &'static str> {
+    let port = if let Some(literal) = authority.strip_prefix('[') {
+        let (ip, tail) = literal
+            .split_once(']')
+            .ok_or("missing closing IPv6 bracket")?;
+        ip.parse::<std::net::Ipv6Addr>()
+            .map_err(|_| "invalid IPv6 address")?;
+        if tail.is_empty() {
+            return Ok(());
+        }
+        tail.strip_prefix(':')
+            .ok_or("invalid suffix after IPv6 host")?
+    } else {
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(h, p)| (h, Some(p)));
+        if host.is_empty() || host.contains(['[', ']', '<', '>', '^', '|']) {
+            return Err("invalid hostname");
+        }
+        let Some(port) = port else {
+            return Ok(());
+        };
+        port
+    };
+    if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().unwrap_or(0) == 0 {
+        return Err("port must be in 1..=65535");
+    }
+    Ok(())
 }
 
 /// Checks whether a `/icons/<file>` filename is traversal-free and uses an allowed image extension.
@@ -933,6 +934,32 @@ pub fn is_safe_icon_filename(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_invalid_authorities_and_impossible_concurrency() {
+        for value in [
+            "[not-an-ip]",
+            "[::1]suffix",
+            "example.test:abc",
+            "example.test:70000",
+            "example.test:0",
+        ] {
+            assert!(normalize_allowed_host(value).is_err());
+            assert!(validate_http_url(&format!("https://{value}/a")).is_err());
+        }
+        assert_eq!(
+            extract_url_host("https://[::1]:8443/path"),
+            Ok("[::1]:8443")
+        );
+        let input = format!(
+            "version = 1\n[speedtest]\nglobal_concurrency = {}",
+            tokio::sync::Semaphore::MAX_PERMITS + 1
+        );
+        assert!(matches!(
+            Config::from_toml_str(&input),
+            Err(ConfigError::Validation(_))
+        ));
+    }
 
     #[test]
     fn parses_example_config() {

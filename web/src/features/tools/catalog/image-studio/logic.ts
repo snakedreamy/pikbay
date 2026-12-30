@@ -1,6 +1,4 @@
-// Local-only deep binary image forensics (EXIF/GPS/IFD1 thumbnail/ICC/MakerNote/XMP/PNG/WebP/AVIF),
-// lossless privacy scrubber, drag-to-redact pixelation/blur, and CAS/document enhancement engine.
-
+import { jpegSegments } from './jpeg';
 import { sha256Pure } from '../../../../lib/digest';
 
 export const MAX_IMAGE_FILE_BYTES = 128 * 1024 * 1024; // 128 MiB
@@ -17,20 +15,6 @@ export type DetectedImageFormat =
   | 'unknown';
 
 export type OutputMimeType = 'image/webp' | 'image/jpeg' | 'image/png' | 'image/avif';
-
-export type RedactionStyle = 'pixelate' | 'blur' | 'solid';
-
-export type EnhancementMode = 'none' | 'cas_sharpen' | 'doc_scan';
-
-export interface RedactionBox {
-  id: string;
-  /** Normalized [0..1] coordinates relative to image width/height */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  style: RedactionStyle;
-}
 
 export interface MetadataSegmentEntry {
   label: string;
@@ -73,7 +57,9 @@ export interface ExifPrivacyReport {
   hasEmbeddedThumbnail: boolean;
   hasAiMetadata: boolean;
   metadataBytes: number;
+  animated: boolean;
   supportsLosslessStrip: boolean;
+  trailingBytes: number;
 
   // High-Risk Location & Spatio-Temporal Privacy
   gpsLatitude: number | null;
@@ -127,7 +113,7 @@ export interface ExifPrivacyReport {
   whiteBalanceCode: number | null;
 }
 
-function asciiAt(bytes: Uint8Array, offset: number, len: number): string {
+export function asciiAt(bytes: Uint8Array, offset: number, len: number): string {
   if (offset < 0 || offset + len > bytes.length) return '';
   let out = '';
   for (let i = 0; i < len; i += 1) {
@@ -263,24 +249,10 @@ function parseIccProfileDescription(icc: Uint8Array): string {
 function sniffJpegDimensions(jpeg: Uint8Array): { width: number | null; height: number | null } {
   if (detectImageFormat(jpeg) !== 'jpeg') return { width: null, height: null };
   const dv = new DataView(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
-  let pos = 2;
-  while (pos + 4 <= jpeg.length && jpeg[pos] === 0xff) {
-    while (pos < jpeg.length && jpeg[pos] === 0xff) pos += 1;
-    if (pos >= jpeg.length) break;
-    const marker = jpeg[pos]!;
-    pos += 1;
-    if (marker === 0xd9 || marker === 0xda) break;
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-    if (pos + 2 > jpeg.length) break;
-    const segLen = dv.getUint16(pos, false);
-    if (segLen < 2 || pos + segLen > jpeg.length) break;
-    if ((marker === 0xc0 || marker === 0xc1 || marker === 0xc2) && segLen >= 7) {
-      return {
-        height: dv.getUint16(pos + 3, false),
-        width: dv.getUint16(pos + 5, false),
-      };
+  for (const { start, marker, end } of jpegSegments(jpeg)) {
+    if ((marker === 0xc0 || marker === 0xc1 || marker === 0xc2) && end - start >= 9) {
+      return { height: dv.getUint16(start + 5), width: dv.getUint16(start + 7) };
     }
-    pos += segLen;
   }
   return { width: null, height: null };
 }
@@ -712,12 +684,13 @@ function parseAndApplyTiffExif(tiff: Uint8Array, report: ExifPrivacyReport): voi
   }
 }
 
-export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
+/** Inspect known container metadata. Unsupported or truncated inputs are not certified clean. */
+export function inspectImageMetadata(bytes: Uint8Array, fingerprint = true): ExifPrivacyReport {
   const format = detectImageFormat(bytes);
   const report: ExifPrivacyReport = {
     format,
     byteLength: bytes.length,
-    sha256Hex: bytes.length > 0 ? bytesToHexUpper(sha256Pure(bytes)) : '',
+    sha256Hex: fingerprint && bytes.length > 0 ? bytesToHexUpper(sha256Pure(bytes)) : '',
     width: null,
     height: null,
     megapixels: '',
@@ -740,7 +713,9 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
     hasEmbeddedThumbnail: false,
     hasAiMetadata: false,
     metadataBytes: 0,
-    supportsLosslessStrip: format === 'jpeg' || format === 'png' || format === 'webp',
+    trailingBytes: 0,
+    animated: false,
+    supportsLosslessStrip: false,
 
     gpsLatitude: null,
     gpsLongitude: null,
@@ -795,19 +770,15 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
 
   if (format === 'jpeg') {
     const iccParts: Uint8Array[] = [];
-    let pos = 2;
-    while (pos + 4 <= bytes.length && bytes[pos] === 0xff) {
-      while (pos < bytes.length && bytes[pos] === 0xff) pos += 1;
-      if (pos >= bytes.length) break;
-      const marker = bytes[pos]!;
-      pos += 1;
-
-      if (marker === 0xd9 || marker === 0xda) break;
-      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-      if (pos + 2 > bytes.length) break;
-
-      const segLen = dv.getUint16(pos, false);
-      if (segLen < 2 || pos + segLen > bytes.length) break;
+    for (const { start, end, marker } of jpegSegments(bytes)) {
+      if (marker === 0xd9) {
+        report.supportsLosslessStrip = Boolean(report.width && report.height);
+        report.trailingBytes = bytes.length - end;
+        break;
+      }
+      if (marker === 0xda || marker === 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      const pos = start + 2;
+      const segLen = end - pos;
       const payloadStart = pos + 2;
       const payloadLen = segLen - 2;
       const payload = bytes.subarray(payloadStart, payloadStart + payloadLen);
@@ -843,6 +814,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
           }
         }
       } else if (marker === 0xe0 && payloadLen >= 14 && asciiAt(payload, 0, 5) === 'JFIF\0') {
+        if (payload[12] && payload[13]) report.hasEmbeddedThumbnail = true;
         const units = payload[7]!;
         const xd = dv.getUint16(payloadStart + 8, false);
         const yd = dv.getUint16(payloadStart + 10, false);
@@ -851,6 +823,9 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
         } else if (units === 2 && xd > 0 && yd > 0 && !report.dpi) {
           report.dpi = `${Math.round(xd * 2.54)} × ${Math.round(yd * 2.54)} DPI`;
         }
+      } else if (marker === 0xe0 && asciiAt(payload, 0, 5) === 'JFXX\0') {
+        report.hasEmbeddedThumbnail = true;
+        report.segments.push({ label: 'APP0 · JFXX', bytes: end - start, sensitive: true });
       } else if (marker === 0xe1) {
         if (payloadLen >= 6 && asciiAt(payload, 0, 6) === 'Exif\0\0') {
           report.hasExif = true;
@@ -910,7 +885,6 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
         }
       }
 
-      pos += segLen;
     }
 
     if (iccParts.length > 0) {
@@ -924,6 +898,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
       report.iccProfileName = parseIccProfileDescription(icc);
     }
   } else if (format === 'png') {
+    let pixels = false;
     let pos = 8;
     while (pos + 12 <= bytes.length) {
       const chunkLen = dv.getUint32(pos, false);
@@ -1026,18 +1001,28 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
         }
       }
 
-      if (chunkType === 'IEND') break;
+      if (chunkType === 'acTL') report.animated = true;
+      if (chunkType === 'IDAT' && chunkLen) pixels = true;
+      if (chunkType === 'IEND') {
+        report.supportsLosslessStrip = pixels && Boolean(report.width && report.height) && chunkLen === 0;
+        report.trailingBytes = bytes.length - pos - chunkTotal;
+        break;
+      }
       pos += chunkTotal;
     }
   } else if (format === 'webp') {
     report.bitDepth = 8;
+    const riffEnd = dv.getUint32(4, true) + 8;
+    report.trailingBytes = Math.max(0, bytes.length - riffEnd);
+    let pixels = false;
     let pos = 12;
-    while (pos + 8 <= bytes.length) {
+    while (pos + 8 <= Math.min(riffEnd, bytes.length)) {
       const fourCc = asciiAt(bytes, pos, 4);
       const chunkSize = dv.getUint32(pos + 4, true);
       const paddedSize = chunkSize + (chunkSize & 1);
       const dataStart = pos + 8;
-      if (dataStart + chunkSize > bytes.length) break;
+      if (dataStart + paddedSize > Math.min(riffEnd, bytes.length)) break;
+      if (fourCc === 'VP8 ' || fourCc === 'VP8L' || fourCc === 'ANMF') pixels = true;
 
       if (fourCc === 'VP8X' && chunkSize >= 10) {
         const flags = bytes[dataStart]!;
@@ -1048,7 +1033,8 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
         report.width = wMinus1 + 1;
         report.height = hMinus1 + 1;
         report.colorMode = flags & 0x10 ? 'RGBA' : 'RGB';
-        if (flags & 0x02) report.compressionProfile = 'Animated WebP';
+        report.animated = Boolean(flags & 0x02);
+        if (report.animated) report.compressionProfile = 'Animated WebP';
       } else if (fourCc === 'VP8 ' && chunkSize >= 10) {
         if (!report.compressionProfile) report.compressionProfile = 'VP8 Lossy';
         if (!report.colorMode) report.colorMode = 'YCbCr 4:2:0';
@@ -1097,6 +1083,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
 
       pos = dataStart + paddedSize;
     }
+    report.supportsLosslessStrip = pixels && Boolean(report.width && report.height) && pos === riffEnd;
   } else if (format === 'gif' && bytes.length >= 13) {
     report.width = dv.getUint16(6, true);
     report.height = dv.getUint16(8, true);
@@ -1104,6 +1091,25 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
     report.bitDepth = ((packed & 0x07) + 1);
     report.colorMode = 'Indexed Palette';
     report.compressionProfile = asciiAt(bytes, 0, 6);
+    // Skip each table and each data sub-block; image data can contain false marker bytes.
+    let frames = 0;
+    let pos = 13 + (packed & 0x80 ? 6 << (packed & 7) : 0);
+    while (pos < bytes.length) {
+      const marker = bytes[pos++];
+      if (marker === 0x21) {
+        const label = bytes[pos++];
+        if (label === 0xfe || label === 1) report.hasTextChunks = true;
+        if (label === 0xff && asciiAt(bytes, pos + 1, 11) === 'XMP DataXMP') report.hasXmp = true;
+      } else if (marker === 0x2c) {
+        report.animated = ++frames > 1;
+        const flags = bytes[pos + 8];
+        pos += 10 + (flags & 0x80 ? 6 << (flags & 7) : 0);
+      } else break;
+      while (pos < bytes.length && bytes[pos]) pos += 1 + bytes[pos];
+      pos++;
+    }
+  } else if (format === 'avif') {
+    report.animated = asciiAt(bytes, 8, 4) === 'avis';
   } else if (format === 'bmp' && bytes.length >= 30) {
     const dibSize = dv.getUint32(14, true);
     if (dibSize >= 40 && bytes.length >= 30) {
@@ -1135,571 +1141,4 @@ export function inspectImageMetadata(bytes: Uint8Array): ExifPrivacyReport {
   report.aspectRatio = geom.aspectRatio;
 
   return report;
-}
-
-// ---------------------------------------------------------------------------
-// Lossless binary metadata stripper (zero pixel re-encoding, unlimited resolution)
-// ---------------------------------------------------------------------------
-
-/**
- * Builds a minimal 38-byte JPEG APP1 Exif segment carrying ONLY the 16-bit `Orientation` tag (`0x0112`),
- * containing zero GPS, device, serial, thumbnail, or timestamp metadata so portrait JPEGs stay upright.
- */
-function buildOrientationOnlyJpegApp1(orientation: number): Uint8Array {
-  const tiffLen = 26;
-  const segPayloadLen = 2 + 6 + tiffLen;
-  const out = new Uint8Array(2 + segPayloadLen);
-  const dv = new DataView(out.buffer);
-  out[0] = 0xff;
-  out[1] = 0xe1;
-  dv.setUint16(2, segPayloadLen, false);
-  out.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 4);
-  out[10] = 0x49;
-  out[11] = 0x49;
-  dv.setUint16(12, 42, true);
-  dv.setUint32(14, 8, true);
-  dv.setUint16(18, 1, true);
-  dv.setUint16(20, 0x0112, true);
-  dv.setUint16(22, 3, true);
-  dv.setUint32(24, 1, true);
-  dv.setUint16(28, orientation & 0xffff, true);
-  dv.setUint16(30, 0, true);
-  dv.setUint32(32, 0, true);
-  return out;
-}
-
-export function stripImageMetadataLossless(bytes: Uint8Array): Uint8Array | null {
-  const preReport = inspectImageMetadata(bytes);
-  const format = preReport.format;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  if (format === 'jpeg') {
-    const chunks: Uint8Array[] = [bytes.subarray(0, 2)];
-    if (
-      preReport.orientation !== null &&
-      preReport.orientation >= 2 &&
-      preReport.orientation <= 8
-    ) {
-      chunks.push(buildOrientationOnlyJpegApp1(preReport.orientation));
-    }
-    let pos = 2;
-    while (pos < bytes.length) {
-      if (bytes[pos] !== 0xff) {
-        chunks.push(bytes.subarray(pos));
-        break;
-      }
-      const markerStart = pos;
-      while (pos < bytes.length && bytes[pos] === 0xff) pos += 1;
-      if (pos >= bytes.length) break;
-      const marker = bytes[pos]!;
-      pos += 1;
-
-      if (marker === 0xd9 || marker === 0xda) {
-        chunks.push(bytes.subarray(markerStart));
-        break;
-      }
-      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-        chunks.push(bytes.subarray(markerStart, pos));
-        continue;
-      }
-      if (pos + 2 > bytes.length) return null;
-      const segLen = dv.getUint16(pos, false);
-      if (segLen < 2 || pos + segLen > bytes.length) return null;
-      const segEnd = pos + segLen;
-
-      const shouldStrip = marker === 0xe1 || marker === 0xed || marker === 0xfe;
-      if (!shouldStrip) {
-        chunks.push(bytes.subarray(markerStart, segEnd));
-      }
-      pos = segEnd;
-    }
-
-    const total = chunks.reduce((acc, c) => acc + c.length, 0);
-    const out = new Uint8Array(total);
-    let off = 0;
-    for (const c of chunks) {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
-  }
-
-  if (format === 'png') {
-    const chunks: Uint8Array[] = [bytes.subarray(0, 8)];
-    let pos = 8;
-    while (pos + 12 <= bytes.length) {
-      const chunkLen = dv.getUint32(pos, false);
-      const chunkType = asciiAt(bytes, pos + 4, 4);
-      const chunkTotal = 12 + chunkLen;
-      if (pos + chunkTotal > bytes.length) return null;
-
-      const shouldStrip =
-        chunkType === 'eXIf' ||
-        chunkType === 'tEXt' ||
-        chunkType === 'iTXt' ||
-        chunkType === 'zTXt' ||
-        chunkType === 'tIME';
-      if (!shouldStrip) {
-        chunks.push(bytes.subarray(pos, pos + chunkTotal));
-      }
-      pos += chunkTotal;
-      if (chunkType === 'IEND') break;
-    }
-
-    const total = chunks.reduce((acc, c) => acc + c.length, 0);
-    const out = new Uint8Array(total);
-    let off = 0;
-    for (const c of chunks) {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
-  }
-
-  if (format === 'webp') {
-    const keptChunks: Uint8Array[] = [];
-    let pos = 12;
-    while (pos + 8 <= bytes.length) {
-      const fourCc = asciiAt(bytes, pos, 4);
-      const chunkSize = dv.getUint32(pos + 4, true);
-      const paddedSize = chunkSize + (chunkSize & 1);
-      const chunkEnd = pos + 8 + paddedSize;
-      if (pos + 8 + chunkSize > bytes.length) return null;
-
-      if (fourCc !== 'EXIF' && fourCc !== 'XMP ') {
-        const copy = bytes.slice(pos, Math.min(chunkEnd, bytes.length));
-        if (fourCc === 'VP8X' && copy.length >= 12) {
-          copy[8] = copy[8]! & ~(0x08 | 0x04);
-        }
-        keptChunks.push(copy);
-      }
-      pos = chunkEnd;
-    }
-
-    const bodyLen = 4 + keptChunks.reduce((acc, c) => acc + c.length, 0);
-    const out = new Uint8Array(8 + bodyLen);
-    out.set([0x52, 0x49, 0x46, 0x46], 0);
-    new DataView(out.buffer).setUint32(4, bodyLen, true);
-    out.set([0x57, 0x45, 0x42, 0x50], 8);
-    let off = 12;
-    for (const c of keptChunks) {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
-  }
-
-  return null;
-}
-
-// ---------------------------------------------------------------------------
-// Pixel privacy redaction & lightweight CAS / Document Scan enhancement
-// ---------------------------------------------------------------------------
-
-export function applyRedactionBoxesToRgba(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  boxes: readonly RedactionBox[]
-): void {
-  if (width <= 0 || height <= 0 || boxes.length === 0) return;
-
-  for (const box of boxes) {
-    const x0 = Math.max(0, Math.min(width, Math.floor(box.x * width)));
-    const y0 = Math.max(0, Math.min(height, Math.floor(box.y * height)));
-    const x1 = Math.max(x0, Math.min(width, Math.ceil((box.x + box.w) * width)));
-    const y1 = Math.max(y0, Math.min(height, Math.ceil((box.y + box.h) * height)));
-    const rw = x1 - x0;
-    const rh = y1 - y0;
-    if (rw <= 0 || rh <= 0) continue;
-
-    if (box.style === 'solid') {
-      for (let y = y0; y < y1; y += 1) {
-        for (let x = x0; x < x1; x += 1) {
-          const idx = (y * width + x) * 4;
-          rgba[idx] = 12;
-          rgba[idx + 1] = 14;
-          rgba[idx + 2] = 17;
-          rgba[idx + 3] = 255;
-        }
-      }
-    } else if (box.style === 'pixelate') {
-      const block = Math.max(12, Math.round(Math.max(width, height) / 28));
-      for (let by = y0; by < y1; by += block) {
-        const ey = Math.min(y1, by + block);
-        for (let bx = x0; bx < x1; bx += block) {
-          const ex = Math.min(x1, bx + block);
-          let rSum = 0;
-          let gSum = 0;
-          let bSum = 0;
-          let cnt = 0;
-          for (let y = by; y < ey; y += 1) {
-            for (let x = bx; x < ex; x += 1) {
-              const idx = (y * width + x) * 4;
-              rSum += rgba[idx]!;
-              gSum += rgba[idx + 1]!;
-              bSum += rgba[idx + 2]!;
-              cnt += 1;
-            }
-          }
-          const rAvg = Math.round(rSum / cnt);
-          const gAvg = Math.round(gSum / cnt);
-          const bAvg = Math.round(bSum / cnt);
-          for (let y = by; y < ey; y += 1) {
-            for (let x = bx; x < ex; x += 1) {
-              const idx = (y * width + x) * 4;
-              rgba[idx] = rAvg;
-              rgba[idx + 1] = gAvg;
-              rgba[idx + 2] = bAvg;
-            }
-          }
-        }
-      }
-    } else {
-      const radius = Math.max(10, Math.round(Math.max(width, height) / 36));
-      const region = new Float32Array(rw * rh * 3);
-      const tmp = new Float32Array(rw * rh * 3);
-
-      for (let y = 0; y < rh; y += 1) {
-        for (let x = 0; x < rw; x += 1) {
-          const srcIdx = ((y0 + y) * width + (x0 + x)) * 4;
-          const dstIdx = (y * rw + x) * 3;
-          region[dstIdx] = rgba[srcIdx]!;
-          region[dstIdx + 1] = rgba[srcIdx + 1]!;
-          region[dstIdx + 2] = rgba[srcIdx + 2]!;
-        }
-      }
-
-      for (let pass = 0; pass < 3; pass += 1) {
-        for (let y = 0; y < rh; y += 1) {
-          for (let x = 0; x < rw; x += 1) {
-            let r = 0;
-            let g = 0;
-            let b = 0;
-            const left = Math.max(0, x - radius);
-            const right = Math.min(rw - 1, x + radius);
-            const span = right - left + 1;
-            for (let ix = left; ix <= right; ix += 1) {
-              const p = (y * rw + ix) * 3;
-              r += region[p]!;
-              g += region[p + 1]!;
-              b += region[p + 2]!;
-            }
-            const o = (y * rw + x) * 3;
-            tmp[o] = r / span;
-            tmp[o + 1] = g / span;
-            tmp[o + 2] = b / span;
-          }
-        }
-        for (let y = 0; y < rh; y += 1) {
-          const top = Math.max(0, y - radius);
-          const bot = Math.min(rh - 1, y + radius);
-          const span = bot - top + 1;
-          for (let x = 0; x < rw; x += 1) {
-            let r = 0;
-            let g = 0;
-            let b = 0;
-            for (let iy = top; iy <= bot; iy += 1) {
-              const p = (iy * rw + x) * 3;
-              r += tmp[p]!;
-              g += tmp[p + 1]!;
-              b += tmp[p + 2]!;
-            }
-            const o = (y * rw + x) * 3;
-            region[o] = r / span;
-            region[o + 1] = g / span;
-            region[o + 2] = b / span;
-          }
-        }
-      }
-
-      for (let y = 0; y < rh; y += 1) {
-        for (let x = 0; x < rw; x += 1) {
-          const dstIdx = ((y0 + y) * width + (x0 + x)) * 4;
-          const srcIdx = (y * rw + x) * 3;
-          rgba[dstIdx] = Math.round(region[srcIdx]!);
-          rgba[dstIdx + 1] = Math.round(region[srcIdx + 1]!);
-          rgba[dstIdx + 2] = Math.round(region[srcIdx + 2]!);
-        }
-      }
-    }
-  }
-}
-
-export function applyImageEnhancementToRgba(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  mode: EnhancementMode
-): void {
-  if (mode === 'none' || width < 3 || height < 3) return;
-
-  if (mode === 'cas_sharpen') {
-    const src = new Uint8ClampedArray(rgba);
-    const sharpness = 0.65;
-    const peak = -1 / (8 - 3 * sharpness);
-
-    for (let y = 1; y < height - 1; y += 1) {
-      for (let x = 1; x < width - 1; x += 1) {
-        const c = (y * width + x) * 4;
-        const n = ((y - 1) * width + x) * 4;
-        const s = ((y + 1) * width + x) * 4;
-        const w = (y * width + (x - 1)) * 4;
-        const e = (y * width + (x + 1)) * 4;
-
-        for (let ch = 0; ch < 3; ch += 1) {
-          const vc = src[c + ch]! / 255;
-          const vn = src[n + ch]! / 255;
-          const vs = src[s + ch]! / 255;
-          const vw = src[w + ch]! / 255;
-          const ve = src[e + ch]! / 255;
-
-          const minV = Math.min(vc, vn, vs, vw, ve);
-          const maxV = Math.max(vc, vn, vs, vw, ve);
-          const headroom = Math.min(minV, 1 - maxV);
-          const amp = maxV > 1e-4 ? Math.sqrt(Math.max(0, headroom / maxV)) : 0;
-          const weight = amp * peak;
-          const out = (vc + (vn + vs + vw + ve) * weight) / (1 + 4 * weight);
-          rgba[c + ch] = Math.max(0, Math.min(255, Math.round(out * 255)));
-        }
-      }
-    }
-    return;
-  }
-
-  if (mode === 'doc_scan') {
-    const nPix = width * height;
-    const lum = new Float32Array(nPix);
-    const integral = new Float64Array((width + 1) * (height + 1));
-
-    for (let y = 0; y < height; y += 1) {
-      let rowSum = 0;
-      for (let x = 0; x < width; x += 1) {
-        const idx = (y * width + x) * 4;
-        const l = 0.299 * rgba[idx]! + 0.587 * rgba[idx + 1]! + 0.114 * rgba[idx + 2]!;
-        lum[y * width + x] = l;
-        rowSum += l;
-        integral[(y + 1) * (width + 1) + (x + 1)] =
-          integral[y * (width + 1) + (x + 1)]! + rowSum;
-      }
-    }
-
-    const rad = Math.max(12, Math.round(Math.min(width, height) / 24));
-    for (let y = 0; y < height; y += 1) {
-      const y0 = Math.max(0, y - rad);
-      const y1 = Math.min(height, y + rad + 1);
-      for (let x = 0; x < width; x += 1) {
-        const x0 = Math.max(0, x - rad);
-        const x1 = Math.min(width, x + rad + 1);
-        const area = (x1 - x0) * (y1 - y0);
-        const sum =
-          integral[y1 * (width + 1) + x1]! -
-          integral[y0 * (width + 1) + x1]! -
-          integral[y1 * (width + 1) + x0]! +
-          integral[y0 * (width + 1) + x0]!;
-        const localBg = Math.max(32, sum / area);
-        const pIdx = (y * width + x) * 4;
-        const l = lum[y * width + x]!;
-        const ratio = Math.min(1, l / (localBg * 0.96));
-        const stretched = ratio > 0.92 ? 1 : Math.pow(ratio, 1.65);
-        const gain = l > 1 ? (stretched * 255) / l : 1;
-        rgba[pIdx] = Math.min(255, Math.round(rgba[pIdx]! * gain));
-        rgba[pIdx + 1] = Math.min(255, Math.round(rgba[pIdx + 1]! * gain));
-        rgba[pIdx + 2] = Math.min(255, Math.round(rgba[pIdx + 2]! * gain));
-      }
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Synthetic rich forensic EXIF + GPS + IFD1 Thumbnail injector for demo & unit tests
-// ---------------------------------------------------------------------------
-
-interface TiffBuilderEntry {
-  tag: number;
-  type: number;
-  count: number;
-  inlineBytes?: Uint8Array;
-  externalBytes?: Uint8Array;
-}
-
-export function injectDemoGpsExifIntoJpeg(
-  cleanJpeg: Uint8Array,
-  orientation = 1,
-  thumbnailJpeg?: Uint8Array
-): Uint8Array {
-  if (detectImageFormat(cleanJpeg) !== 'jpeg') return cleanJpeg;
-
-  const enc = (s: string) => new TextEncoder().encode(`${s}\0`);
-  const u16 = (v: number) => {
-    const b = new Uint8Array(4);
-    new DataView(b.buffer).setUint16(0, v, true);
-    return b;
-  };
-  const u32 = (v: number) => {
-    const b = new Uint8Array(4);
-    new DataView(b.buffer).setUint32(0, v, true);
-    return b;
-  };
-  const rat = (num: number, den: number) => {
-    const b = new Uint8Array(8);
-    const d = new DataView(b.buffer);
-    d.setUint32(0, num, true);
-    d.setUint32(4, den, true);
-    return b;
-  };
-  const rat3 = (a: [number, number], b: [number, number], c: [number, number]) => {
-    const out = new Uint8Array(24);
-    out.set(rat(a[0], a[1]), 0);
-    out.set(rat(b[0], b[1]), 8);
-    out.set(rat(c[0], c[1]), 16);
-    return out;
-  };
-
-  // Assemble deterministic little-endian TIFF with IFD0, ExifSubIFD, GPSSubIFD, and optional IFD1 thumbnail
-  const pool: Uint8Array[] = [];
-  let poolLen = 0;
-
-  const ifd0Entries: TiffBuilderEntry[] = [
-    { tag: 0x010f, type: 2, count: 0, externalBytes: enc('PikbayLab') },
-    { tag: 0x0110, type: 2, count: 0, externalBytes: enc('DemoCam Pro') },
-    { tag: 0x0112, type: 3, count: 1, inlineBytes: u16(orientation) },
-    { tag: 0x0131, type: 2, count: 0, externalBytes: enc('PikbayOS 18.2') },
-    { tag: 0x0132, type: 2, count: 0, externalBytes: enc('2026:12:28 15:42:19') },
-    { tag: 0x013b, type: 2, count: 0, externalBytes: enc('Lab Operator') },
-    { tag: 0x013c, type: 2, count: 0, externalBytes: enc('RK3588-Workstation') },
-    { tag: 0x8769, type: 4, count: 1, inlineBytes: u32(0) }, // ExifIFD patched below
-    { tag: 0x8825, type: 4, count: 1, inlineBytes: u32(0) }, // GPSIFD patched below
-  ];
-
-  const exifEntries: TiffBuilderEntry[] = [
-    { tag: 0x829a, type: 5, count: 1, externalBytes: rat(1, 125) }, // 1/125 s
-    { tag: 0x829d, type: 5, count: 1, externalBytes: rat(18, 10) }, // f/1.8
-    { tag: 0x8827, type: 3, count: 1, inlineBytes: u16(100) }, // ISO 100
-    { tag: 0x9003, type: 2, count: 0, externalBytes: enc('2026:12:28 15:42:19') },
-    { tag: 0x9011, type: 2, count: 0, externalBytes: enc('+08:00') }, // Timezone leak!
-    { tag: 0x920a, type: 5, count: 1, externalBytes: rat(686, 100) }, // 6.86 mm
-    { tag: 0x927c, type: 7, count: 14, externalBytes: new TextEncoder().encode('Apple iOS\0\x00\x01\x02\x03') },
-    { tag: 0xa001, type: 3, count: 1, inlineBytes: u16(1) }, // sRGB
-    { tag: 0xa405, type: 3, count: 1, inlineBytes: u16(24) }, // 24 mm eq
-    { tag: 0xa430, type: 2, count: 0, externalBytes: enc('homelab-admin') },
-    { tag: 0xa431, type: 2, count: 0, externalBytes: enc('SN-PKB-2026-9941') },
-    { tag: 0xa434, type: 2, count: 0, externalBytes: enc('24mm f/1.8 Prime OIS') },
-  ];
-
-  const gpsEntries: TiffBuilderEntry[] = [
-    { tag: 0x0001, type: 2, count: 2, inlineBytes: new Uint8Array([0x4e, 0, 0, 0]) }, // 'N\0'
-    { tag: 0x0002, type: 5, count: 3, externalBytes: rat3([31, 1], [13, 1], [4950, 100]) },
-    { tag: 0x0003, type: 2, count: 2, inlineBytes: new Uint8Array([0x45, 0, 0, 0]) }, // 'E\0'
-    { tag: 0x0004, type: 5, count: 3, externalBytes: rat3([121, 1], [28, 1], [2532, 100]) },
-    { tag: 0x0005, type: 1, count: 1, inlineBytes: new Uint8Array([0, 0, 0, 0]) },
-    { tag: 0x0006, type: 5, count: 1, externalBytes: rat(184, 10) }, // 18.4 m
-    { tag: 0x0007, type: 5, count: 3, externalBytes: rat3([7, 1], [42, 1], [19, 1]) },
-    { tag: 0x0010, type: 2, count: 2, inlineBytes: new Uint8Array([0x54, 0, 0, 0]) },
-    { tag: 0x0011, type: 5, count: 1, externalBytes: rat(1385, 10) }, // 138.5 deg
-    { tag: 0x001d, type: 2, count: 0, externalBytes: enc('2026:12:28') },
-    { tag: 0x001f, type: 5, count: 1, externalBytes: rat(35, 10) }, // +-3.5 m
-  ];
-
-  const ifd1Entries: TiffBuilderEntry[] = thumbnailJpeg
-    ? [
-        { tag: 0x0103, type: 3, count: 1, inlineBytes: u16(6) }, // JPEG compression
-        { tag: 0x0201, type: 4, count: 1, inlineBytes: u32(0) }, // thumb offset patched below
-        { tag: 0x0202, type: 4, count: 1, inlineBytes: u32(thumbnailJpeg.length) },
-      ]
-    : [];
-
-  const ifd0Off = 8;
-  const ifd0Size = 2 + ifd0Entries.length * 12 + 4;
-  const exifOff = ifd0Off + ifd0Size;
-  const exifSize = 2 + exifEntries.length * 12 + 4;
-  const gpsOff = exifOff + exifSize;
-  const gpsSize = 2 + gpsEntries.length * 12 + 4;
-  const ifd1Off = thumbnailJpeg ? gpsOff + gpsSize : 0;
-  const ifd1Size = thumbnailJpeg ? 2 + ifd1Entries.length * 12 + 4 : 0;
-  const dataBase = gpsOff + gpsSize + ifd1Size;
-
-  // Patch sub-IFD pointers
-  ifd0Entries.find((e) => e.tag === 0x8769)!.inlineBytes = u32(exifOff);
-  ifd0Entries.find((e) => e.tag === 0x8825)!.inlineBytes = u32(gpsOff);
-
-  const allocPool = (data: Uint8Array): number => {
-    const off = dataBase + poolLen;
-    pool.push(data);
-    poolLen += data.length;
-    if (data.length & 1) {
-      pool.push(new Uint8Array([0]));
-      poolLen += 1;
-    }
-    return off;
-  };
-
-  const prepareEntries = (list: TiffBuilderEntry[]) => {
-    for (const e of list) {
-      if (e.externalBytes) {
-        if (e.count === 0) e.count = e.externalBytes.length;
-        if (e.externalBytes.length <= 4) {
-          const pad = new Uint8Array(4);
-          pad.set(e.externalBytes);
-          e.inlineBytes = pad;
-        } else {
-          e.inlineBytes = u32(allocPool(e.externalBytes));
-        }
-      }
-    }
-  };
-
-  prepareEntries(ifd0Entries);
-  prepareEntries(exifEntries);
-  prepareEntries(gpsEntries);
-  if (thumbnailJpeg) {
-    const thumbOff = allocPool(thumbnailJpeg);
-    ifd1Entries.find((e) => e.tag === 0x0201)!.inlineBytes = u32(thumbOff);
-  }
-
-  const tiffTotal = dataBase + poolLen;
-  const tiff = new Uint8Array(tiffTotal);
-  const dv = new DataView(tiff.buffer);
-  tiff[0] = 0x49;
-  tiff[1] = 0x49;
-  dv.setUint16(2, 42, true);
-  dv.setUint32(4, ifd0Off, true);
-
-  const writeIfd = (off: number, list: TiffBuilderEntry[], nextIfd: number) => {
-    dv.setUint16(off, list.length, true);
-    let p = off + 2;
-    for (const e of list) {
-      dv.setUint16(p, e.tag, true);
-      dv.setUint16(p + 2, e.type, true);
-      dv.setUint32(p + 4, e.count, true);
-      tiff.set(e.inlineBytes ?? new Uint8Array(4), p + 8);
-      p += 12;
-    }
-    dv.setUint32(p, nextIfd, true);
-  };
-
-  writeIfd(ifd0Off, ifd0Entries, ifd1Off);
-  writeIfd(exifOff, exifEntries, 0);
-  writeIfd(gpsOff, gpsEntries, 0);
-  if (thumbnailJpeg) {
-    writeIfd(ifd1Off, ifd1Entries, 0);
-  }
-
-  let pOff = dataBase;
-  for (const chunk of pool) {
-    tiff.set(chunk, pOff);
-    pOff += chunk.length;
-  }
-
-  const app1PayloadLen = 6 + tiff.length;
-  const segTotal = 2 + 2 + app1PayloadLen;
-  const out = new Uint8Array(cleanJpeg.length + segTotal);
-  out.set(cleanJpeg.subarray(0, 2), 0);
-  out[2] = 0xff;
-  out[3] = 0xe1;
-  new DataView(out.buffer).setUint16(4, 2 + app1PayloadLen, false);
-  out.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 6);
-  out.set(tiff, 12);
-  out.set(cleanJpeg.subarray(2), 2 + segTotal);
-  return out;
 }

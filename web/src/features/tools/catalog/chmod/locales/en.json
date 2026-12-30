@@ -1,5 +1,6 @@
 {
   "name": "Chmod Calculator",
+  "summary": "Set file permissions and generate the matching chmod command.",
   "description": "Two-way Unix rwx & SUID/SGID/Sticky permission matrix synced with octal, symbolic, and CLI commands",
   "keywords": "chmod, permissions, octal, rwx, suid, sgid, sticky, unix, linux, posix",
   "presetsLabel": "Presets",

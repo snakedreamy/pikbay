@@ -1,5 +1,6 @@
 {
   "name": "TLS 证书与 CSR 解析",
+  "summary": "解析证书链和签名请求，查看证书有效期、适用域名及公钥。",
   "description": "纯离线 ASN.1 DER 解析 X.509 证书链与 CSR 请求，直显 SAN 域名/内网 IP、剩余有效期、密钥强度与 SHA-256 指纹",
   "keywords": "证书, tls, ssl, x509, pem, crt, csr, san, asn1, https, 过期, 指纹",
   "sampleCertBtn": "示例 X.509 证书",
@@ -33,5 +34,7 @@
   "subjectEmptySanOnly": "未设置 Subject 主体（仅通过 SAN 扩展标识）",
   "errInvalidPem": "未能解析有效的 PEM Base64 或 DER 二进制结构",
   "errUnsupportedAsn1": "ASN.1 DER 结构不完整或不是有效的 X.509 证书 / PKCS#10 CSR",
-  "errFileTooLarge": "证书文件超过 16 MiB 安全上限"
+  "errFileTooLarge": "证书文件超过 16 MiB 安全上限",
+  "details": "证书详情与指纹",
+  "readError": "无法读取证书文件。"
 }

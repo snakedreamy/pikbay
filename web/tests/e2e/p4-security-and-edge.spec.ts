@@ -41,6 +41,18 @@ test.describe('P4 Security Hardening & Edge-Case Regression Suite', () => {
     // Entering `/tools` directly (without visiting `/` first) must still index bookmarks in the `/` palette
     await page.goto('/tools', { waitUntil: 'networkidle' });
     await page.keyboard.press('/');
+    const palette = page.getByRole('dialog');
+    const combo = palette.getByRole('combobox');
+    await expect(combo).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(combo).toBeFocused();
+    for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown');
+    const selected = palette.getByRole('option', { selected: true });
+    await expect(selected).toHaveAttribute('id', 'palette-item-18');
+    await expect(selected).toBeInViewport({ ratio: 0.98 });
+    await page.keyboard.press('Escape');
+    await expect(palette).toHaveCount(0);
+    await page.keyboard.press('/');
     const searchInput = page.getByPlaceholder(/Type service name|输入服务名/i);
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Jellyfin');
@@ -65,4 +77,35 @@ test.describe('P4 Security Hardening & Edge-Case Regression Suite', () => {
 
     expect(pageErrors).toEqual([]);
   });
+});
+
+test('sign-out locks both tabs before the server responds, even without telemetry', async ({ context, page, request }) => {
+  const meta = await (await request.get('/api/meta')).json();
+  meta.auth = { enabled: true, authenticated: true };
+  meta.features.system = false;
+  await context.route('/api/meta', (route) => route.fulfill({ json: meta }));
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('/api/auth/logout', async (route) => {
+    await pending;
+    await route.fulfill({ status: 503 });
+  });
+  const second = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('.bm-card').first()).toBeVisible();
+  await second.goto('/tools');
+  await second.keyboard.press('/');
+  await expect(second.getByRole('option', { name: /Jellyfin/ })).toBeVisible();
+  try {
+    await page.getByRole('button', { name: /Sign out|退出/ }).click();
+    for (const tab of [page, second]) {
+      await expect(tab.locator('#pk-auth-pass')).toBeVisible();
+      await expect(tab.locator('.bm-card, .pk-palette')).toHaveCount(0);
+    }
+  } finally {
+    release();
+  }
+  await expect(page.getByText(/locked locally|已锁定/)).toBeVisible();
+  await page.bringToFront();
+  await expect(page.locator('#pk-auth-pass')).toBeVisible();
 });

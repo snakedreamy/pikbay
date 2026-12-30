@@ -1,6 +1,5 @@
 {
   "title": "本地工具箱",
-  "subtitle": "共 {{count}} 项 · 纯浏览器内存运行，按右上角 / 快速检索任意工具",
   "filterCategoryAria": "按工具分类筛选",
   "allCategories": "全部分类 ({{count}})",
   "categoryOption": "{{label}} ({{count}})",
@@ -17,7 +16,7 @@
   "unknownToolTitle": "未找到该工具",
   "unknownToolReason": "未注册标识为“{{id}}”的本地工具，请返回工具箱总览选择。",
   "emptyFavTitle": "暂无收藏工具",
-  "emptyFavReason": "点击任意工具卡片右上角的星标，即可将其置顶到已收藏分组。",
+  "emptyFavReason": "点击工具名称旁的星标即可收藏。",
   "categories": {
     "encoding": "编码转换",
     "crypto": "加密与哈希",
@@ -29,5 +28,7 @@
     "web": "Web 与协议",
     "math": "进制与数值",
     "media": "色彩与图形"
-  }
+  },
+  "about": "工具说明",
+  "starred": "收藏"
 }

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { t } from '../../../../lib/i18n/index.svelte';
-  import { Badge, Button, CopyButton, Field, Input, Segmented, Select } from '../../../../ui';
+  import { Button, CopyButton, Field, Input, Segmented, Select } from '../../../../ui';
   import {
     computeBandwidthAndEta,
     convertStorageCapacity,
-    parsePositiveDecimalScaled,
+    parsePositiveDecimal,
     type DurationBreakdown,
     type OverheadProfile,
     type RateUnit,
@@ -61,10 +61,10 @@
 
   const storageRes = $derived(convertStorageCapacity(capValue, capUnit));
   const bwInvalid = $derived(
-    Boolean(bwValue.trim() && (parsePositiveDecimalScaled(bwValue) ?? 0n) <= 0n)
+    Boolean(bwValue.trim() && (parsePositiveDecimal(bwValue)?.numerator ?? 0n) <= 0n)
   );
   const transferInvalid = $derived(
-    Boolean(transferValue.trim() && parsePositiveDecimalScaled(transferValue) === null)
+    Boolean(transferValue.trim() && parsePositiveDecimal(transferValue) === null)
   );
   const etaRes = $derived(
     computeBandwidthAndEta({
@@ -98,7 +98,6 @@
     <div class="uc-section__head">
       <h3 class="legend">
         <span>{t('storageTitle', undefined, NS)}</span>
-        <span class="legend__note">{t('storageSubtitle', undefined, NS)}</span>
       </h3>
       <div class="uc-presets">
         {#each STORAGE_PRESETS as p (p.label)}
@@ -138,21 +137,19 @@
 
     {#if storageRes}
       {#if storageRes.diskGap}
-        <div class="uc-gap">
-          <Badge tone="accent" dot>
-            {t(
-              'diskGapNotice',
-              {
-                val: capValue.trim(),
-                si: storageRes.diskGap.siUnit,
-                iecVal: storageRes.diskGap.iecFormatted,
-                iec: storageRes.diskGap.iecUnit,
-                pct: storageRes.diskGap.apparentDiffPercent,
-              },
-              NS
-            )}
-          </Badge>
-        </div>
+        <p class="uc-gap">
+          {t(
+            'diskGapNotice',
+            {
+              val: capValue.trim(),
+              si: storageRes.diskGap.siUnit,
+              iecVal: storageRes.diskGap.iecFormatted,
+              iec: storageRes.diskGap.iecUnit,
+              pct: storageRes.diskGap.apparentDiffPercent,
+            },
+            NS
+          )}
+        </p>
       {/if}
 
       <div class="uc-columns">
@@ -188,7 +185,6 @@
     <div class="uc-section__head">
       <h3 class="legend">
         <span>{t('bandwidthTitle', undefined, NS)}</span>
-        <span class="legend__note">{t('bandwidthSubtitle', undefined, NS)}</span>
       </h3>
       <div class="uc-presets">
         {#each RATE_PRESETS as p (p.label)}
@@ -318,8 +314,9 @@
   }
 
   .uc-gap {
-    display: flex;
-    flex-wrap: wrap;
+    color: var(--ink-2);
+    font-size: var(--text-base);
+    overflow-wrap: anywhere;
   }
 
   .uc-columns {
@@ -336,7 +333,7 @@
 
   .uc-table__caption {
     padding: 0.375rem 0 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 650;
     color: var(--ink-2);
     border-bottom: 1px solid var(--hairline);
@@ -355,13 +352,13 @@
   }
 
   .uc-row dt {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-3);
   }
 
   .uc-row dd {
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     color: var(--ink);
     word-break: break-all;
   }
@@ -390,7 +387,7 @@
   }
 
   .uc-label {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -415,7 +412,7 @@
   }
 
   .uc-screen__lbl {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink-2);
   }
@@ -436,7 +433,7 @@
   }
 
   .uc-screen__sub {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 

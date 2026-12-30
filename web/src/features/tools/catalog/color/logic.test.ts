@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { parseColorString } from './logic';
 
 describe('color space converter (HEX / RGB / HSL / OKLCH)', () => {
+  it('rejects partial matches and unsupported alpha instead of dropping it', () => {
+    for (const input of ['rgb(1, 2, 1234)', 'rgba(255,0,0,0)', 'hsl(10, 20%, 30%']) {
+      expect(parseColorString(input)).toBeNull();
+    }
+  });
+
   it('converts HEX, RGB, HSL, and OKLCH consistently', () => {
     const c = parseColorString('#f6b032')!;
     expect(c.rgb).toBe('rgb(246, 176, 50)');

@@ -1,5 +1,6 @@
 {
   "name": "文本口令加密",
+  "summary": "使用口令在本地加密或解密文本，适用于配置片段等敏感内容。",
   "description": "基于主口令（PBKDF2-SHA256 随机盐 + AES-256-GCM）离线加解密敏感文本与配置（兼容内网纯 HTTP）",
   "keywords": "加密, 解密, aes, gcm, pbkdf2, 口令, 密文, 离线加密",
   "modeEncrypt": "加密文本",

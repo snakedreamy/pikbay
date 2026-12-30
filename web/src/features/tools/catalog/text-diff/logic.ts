@@ -1,7 +1,8 @@
 // Myers O(ND) minimum-edit-script diff with Patience unique-line anchoring, Unified / Split view builders,
-// collapsible context hunks, trailing-whitespace normalization, and binary NUL-byte + SHA-256 inspection (zero `innerHTML`)
+// collapsible context hunks, trailing-whitespace normalization, and strict UTF-8 + SHA-256 inspection (zero `innerHTML`)
 
 import { digestUniversal } from '../../../../lib/digest';
+import { decodeTextFile } from '../../../../lib/text-file';
 
 export type DiffOpKind = 'equal' | 'delete' | 'insert';
 
@@ -501,14 +502,6 @@ export function buildSplitDisplayRows(
   );
 }
 
-export function containsNulByte(bytes: Uint8Array, maxScanBytes = 32 * 1024 * 1024): boolean {
-  const end = Math.min(bytes.length, maxScanBytes);
-  for (let i = 0; i < end; i += 1) {
-    if (bytes[i] === 0) return true;
-  }
-  return false;
-}
-
 export async function inspectDiffFileBytes(
   fileName: string,
   rawBuffer: ArrayBuffer
@@ -519,14 +512,13 @@ export async function inspectDiffFileBytes(
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 
-  const isBinary = containsNulByte(bytes);
-  const text = isBinary ? '' : new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  const decoded = decodeTextFile(bytes);
 
   return {
     fileName,
     byteLength: bytes.byteLength,
-    isBinary,
+    isBinary: decoded === null,
     sha256Hex,
-    text,
+    text: decoded ?? '',
   };
 }

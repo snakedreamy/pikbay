@@ -1,5 +1,6 @@
 {
   "name": "HMAC 消息认证码",
+  "summary": "使用密钥计算消息认证码，用于核对接口请求的签名。",
   "description": "基于 Web Crypto 计算 SHA-1 / SHA-256 / SHA-384 / SHA-512 密钥签名",
   "keywords": "hmac, 签名, 消息认证, sha256, sha512",
   "secretLabel": "密钥 (Secret Key)",

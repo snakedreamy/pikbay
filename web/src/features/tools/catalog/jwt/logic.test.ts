@@ -7,6 +7,13 @@ describe('JWT offline inspector logic', () => {
     'eyJzdWIiOiJ1c2VyLTEiLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDAwMzYwMH0.' +
     'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
 
+  it('shows the exact lexical payload rather than rounded numeric claims', () => {
+    const raw = '{"id":9007199254740993,"ratio":1.234567890123456789}';
+    const decoded = inspectJwtToken(`${btoa('{}')}.${btoa(raw)}.test`);
+    expect(decoded.payloadJson).toContain('9007199254740993');
+    expect(decoded.payloadJson).toContain('1.234567890123456789');
+  });
+
   it('decodes header, payload, and evaluates expiration accurately', () => {
     const active = inspectJwtToken(`Bearer ${sample}`, 1700001000 * 1000);
     expect(active.ok).toBe(true);

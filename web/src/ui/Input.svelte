@@ -35,8 +35,18 @@
     onkeydown,
   }: Props = $props();
 
+  let input: HTMLInputElement;
+  let revealed = $state(false);
+
+  $effect(() => {
+    if (type !== 'password' || !value) revealed = false;
+  });
+
   function clear() {
-    value = '';
+    input.value = '';
+    revealed = false;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
   }
 </script>
 
@@ -52,19 +62,28 @@
   {/if}
   <input
     {id}
-    {type}
+    bind:this={input}
+    type={type === 'password' && revealed ? 'text' : type}
     class="pk-input"
     class:mono
-    bind:value
+    {value}
     {placeholder}
     {disabled}
     {readonly}
     {autocomplete}
     spellcheck={mono ? 'false' : undefined}
     aria-invalid={invalid ? 'true' : undefined}
-    {oninput}
+    oninput={(e) => {
+      value = e.currentTarget.value;
+      oninput?.(e);
+    }}
     {onkeydown}
   />
+  {#if type === 'password' && !disabled}
+    <button type="button" class="pk-input__reveal" aria-pressed={revealed} onclick={() => (revealed = !revealed)}>
+      {t(revealed ? 'common.hide' : 'common.reveal')}
+    </button>
+  {/if}
   {#if clearable && value && !disabled && !readonly}
     <button
       type="button"
@@ -119,7 +138,7 @@
   }
 
   .pk-input.mono {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--ink);
   }
 
@@ -144,7 +163,8 @@
     background: transparent;
     color: var(--ink-3);
   }
-  .pk-input__clear:hover {
+  .pk-input__reveal { background: transparent; color: var(--ink-2); font-size: var(--text-sm); }
+  .pk-input__clear:hover, .pk-input__reveal:hover {
     color: var(--ink);
   }
 </style>

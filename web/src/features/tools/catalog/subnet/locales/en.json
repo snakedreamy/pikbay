@@ -1,5 +1,6 @@
 {
   "name": "IPv4 / IPv6 Subnet Calculator",
+  "summary": "Calculate network boundaries, address ranges and subnet size.",
   "description": "Exact BigInt IPv4 & IPv6 CIDR calculator for network boundaries, netmasks, usable ranges, and host counts",
   "keywords": "subnet, cidr, netmask, wildcard, ipv4, ipv6, broadcast, network",
   "inputLabel": "CIDR Notation or IP Address",
@@ -23,5 +24,8 @@
   "scope_multicast": "Multicast",
   "scope_documentation": "Documentation Prefix",
   "scope_unspecified": "Unspecified",
-  "scope_global": "Global Unicast"
+  "scope_global": "Global Unicast",
+  "scope_reserved": "Reserved",
+  "scope_benchmark": "Benchmarking",
+  "scope_broadcast": "Limited broadcast"
 }

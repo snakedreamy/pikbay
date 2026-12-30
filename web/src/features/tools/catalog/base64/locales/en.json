@@ -1,5 +1,6 @@
 {
   "name": "Base64 Codec",
+  "summary": "Encode text or files, then preview or download decoded data.",
   "description": "UTF-8 text & local file Base64 / Base64URL codec with binary download",
   "keywords": "encode, decode, base64url, utf8",
   "modeEncode": "Encode",
@@ -18,5 +19,6 @@
   "bytes_other": "{{count}} bytes",
   "chars_one": "{{count}} char",
   "chars_other": "{{count}} chars",
-  "invalidBase64": "Invalid Base64 or binary payload (use 'Download Binary' above for non-UTF8 files)"
+  "invalidBase64": "Invalid Base64 or binary payload (use 'Download Binary' above for non-UTF8 files)",
+  "readError": "Could not read this file."
 }

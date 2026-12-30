@@ -1,5 +1,6 @@
 {
   "name": "TOTP Generator",
+  "summary": "Generate a one-time code and see how long it remains valid.",
   "description": "RFC 6238 one-time password generator supporting Base32 secrets and otpauth:// URIs",
   "keywords": "totp, otp, 2fa, mfa, authenticator, rfc6238, base32, otpauth",
   "secretLabel": "Base32 Secret or otpauth:// URI (Never Saved)",

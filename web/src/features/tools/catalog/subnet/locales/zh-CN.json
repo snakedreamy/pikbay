@@ -1,5 +1,6 @@
 {
   "name": "IPv4 / IPv6 子网计算",
+  "summary": "根据 IP 地址和前缀长度计算网段边界、可用地址范围及数量。",
   "description": "基于纯 BigInt 精确计算 IPv4 与 IPv6 CIDR 网段边界、掩码、反掩码、可用范围与地址容量",
   "keywords": "子网, 掩码, 网段, cidr, ipv4, ipv6, 网络地址, 广播地址",
   "inputLabel": "CIDR 地址或单 IP",
@@ -23,5 +24,8 @@
   "scope_multicast": "组播地址 (Multicast)",
   "scope_documentation": "文档示例网段",
   "scope_unspecified": "未指定地址",
-  "scope_global": "公网 / 全局单播"
+  "scope_global": "公网 / 全局单播",
+  "scope_reserved": "保留地址",
+  "scope_benchmark": "基准测试网段",
+  "scope_broadcast": "受限广播"
 }

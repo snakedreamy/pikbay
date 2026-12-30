@@ -1,5 +1,6 @@
 {
   "name": "QR Code Generator & Scanner",
+  "summary": "Create QR codes from text or links, or read them from images.",
   "description": "100% in-browser UTF-8 QR code generator (SVG / PNG) and offline image / Ctrl+V screenshot QR decoder",
   "keywords": "qr, qrcode, scanner, decode, read, barcode, svg, png, matrix, wifi",
   "modeAria": "QR tool mode",
@@ -16,8 +17,7 @@
   "downloadSvg": "Export SVG",
   "downloadPng": "Export PNG",
   "tooLong": "Payload exceeds maximum QR Version 40 capacity; shorten the text or lower the ECC level",
-  "decodeDropTitle": "Drop a QR image here or press Ctrl+V to paste a screenshot",
-  "decodeDropSubtitle": "Built-in GF(256) Reed-Solomon decoder supporting inverted dark-mode QR codes with zero network calls",
+  "decodeDropTitle": "Drop a QR code image or paste a screenshot",
   "pickQrImageBtn": "Choose QR Image",
   "decodingBusy": "Locating finder patterns & running Reed-Solomon decoding…",
   "decodeSuccessBadge": "Decoded Offline",

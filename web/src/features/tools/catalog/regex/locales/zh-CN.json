@@ -1,5 +1,6 @@
 {
   "name": "正则表达式测试",
+  "summary": "在测试文本中高亮匹配内容，查看每次匹配的捕获组。",
   "description": "实时高亮匹配区间、编号与命名捕获组明细，内置 Web Worker 超时保护防回溯卡死",
   "keywords": "正则, 匹配, 捕获组, 替换, regexp, redos",
   "patternLabel": "正则表达式",

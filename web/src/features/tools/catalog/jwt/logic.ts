@@ -1,3 +1,5 @@
+import { reformatValidJsonTokens } from '../../../../lib/json-tokens';
+
 // Offline JWT inspector (decodes Header & Payload and formats local timestamps in-browser; never verifies signatures or transmits tokens)
 
 export interface DecodedJwt {
@@ -99,8 +101,8 @@ export function inspectJwtToken(raw: string, nowMs = Date.now()): DecodedJwt {
 
     return {
       ok: true,
-      headerJson: JSON.stringify(headerRaw, null, 2),
-      payloadJson: JSON.stringify(payloadRaw, null, 2),
+      headerJson: reformatValidJsonTokens(headerStr, '  '),
+      payloadJson: reformatValidJsonTokens(payloadStr, '  '),
       signaturePart: parts[2],
       claims: {
         alg: typeof headerRaw.alg === 'string' ? headerRaw.alg : undefined,

@@ -1,5 +1,6 @@
 {
   "name": "Token & Password Generator",
+  "summary": "Set the length and character set for passwords and tokens.",
   "description": "Rejection-sampled CSPRNG secret generator with real-time Shannon entropy readout",
   "keywords": "password, token, secret, random, entropy, csprng",
   "lengthLabel": "Length",

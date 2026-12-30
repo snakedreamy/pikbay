@@ -33,6 +33,7 @@ export type DropErrorCode =
   | 'peer_disconnected'
   | 'aborted'
   | 'unauthorized'
+  | 'assembly_failed'
   | 'network_error';
 
 export type DropSendPhase =
@@ -799,6 +800,7 @@ export function startDropReceiveSession(
       lastP2pActivityAt = performance.now();
     }
 
+    let assembling = false;
     try {
       const opened = cryptoSession.openS2RFrame(new Uint8Array(rawBuf), expectedSeq);
       expectedSeq += 1;
@@ -828,6 +830,7 @@ export function startDropReceiveSession(
         }
         collectedChunks.push(opened.plaintext);
         if (activeMeta.kind === 'file' && collectedChunks.length >= CHUNKS_PER_BLOB_SEGMENT) {
+          assembling = true;
           flushFileChunksToBlobSegment();
         }
         cb.onProgress(receivedBytes, activeMeta.totalBytes);
@@ -843,20 +846,7 @@ export function startDropReceiveSession(
           throw new Error('Truncated or mismatched EOF byte count');
         }
 
-        const ackMac = cryptoSession.computeDoneAckMac(
-          activeMeta.totalBytes,
-          activeMeta.totalChunks
-        );
-        // Acknowledge verified delivery to sender over both DC and WS before tearing down
-        if (dc && dc.readyState === 'open') {
-          try {
-            dc.send(JSON.stringify({ type: 'done', mac: ackMac }));
-          } catch {
-            // Ignore
-          }
-        }
-        sendSignal({ type: 'done', mac: ackMac });
-
+        assembling = true;
         let decodedText: string | undefined;
         let finalFileBlob: Blob | undefined;
         if (activeMeta.kind === 'text') {
@@ -876,6 +866,21 @@ export function startDropReceiveSession(
           blobSegments.length = 0;
         }
 
+        // Only acknowledge a result that is ready for the receiver to use.
+        const ackMac = cryptoSession.computeDoneAckMac(
+          activeMeta.totalBytes,
+          activeMeta.totalChunks
+        );
+        // Acknowledge verified delivery to sender over both DC and WS before tearing down
+        if (dc && dc.readyState === 'open') {
+          try {
+            dc.send(JSON.stringify({ type: 'done', mac: ackMac }));
+          } catch {
+            // Ignore
+          }
+        }
+        sendSignal({ type: 'done', mac: ackMac });
+
         finished = true;
         cb.onPhaseChange('completed');
         cb.onComplete({
@@ -892,7 +897,7 @@ export function startDropReceiveSession(
         throw new Error('Unknown AEAD frame kind');
       }
     } catch {
-      fail('mac_mismatch', true);
+      fail(assembling ? 'assembly_failed' : 'mac_mismatch', true);
     }
   };
 

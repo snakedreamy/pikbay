@@ -417,16 +417,15 @@
   <header class="drop-bar">
     <div class="drop-bar__title">
       <h2>{t('title', undefined, NS)}</h2>
-      <p>{t('subtitle', undefined, NS)}</p>
     </div>
 
     <div class="drop-bar__badges">
       {#if activeHeaderTransport === 'p2p'}
         <Badge tone="success" dot>{t('transportP2p', undefined, NS)}</Badge>
       {:else if activeHeaderTransport === 'relay'}
-        <Badge tone="warning" dot>{t('transportRelay', undefined, NS)}</Badge>
+        <Badge tone="neutral" dot>{t('transportRelay', undefined, NS)}</Badge>
       {/if}
-      <span class="drop-cipher mono">
+      <span class="drop-cipher">
         <Icon name="shield-check" size="xs" />
         <span>{t('cipherBadge', undefined, NS)}</span>
       </span>
@@ -446,11 +445,10 @@
       <header class="drop-bay__head">
         <div class="drop-bay__heading">
           <h3>{t('sendBayTitle', undefined, NS)}</h3>
-          <p>{t('sendBayNote', undefined, NS)}</p>
         </div>
 
         {#if sendFile}
-          <Badge tone="warning">{t('modeFile', undefined, NS)}</Badge>
+          <Badge tone="neutral">{t('modeFile', undefined, NS)}</Badge>
         {/if}
       </header>
 
@@ -487,7 +485,6 @@
           {/if}
 
           <div class="drop-bay__toolbar">
-            <span class="drop-bay__hint">{t('dropHint', undefined, NS)}</span>
             <Button variant="secondary" size="sm" onclick={() => fileInputEl?.click()}>
               <Icon name="upload" size="xs" />
               <span>{t('pickFile', undefined, NS)}</span>
@@ -552,7 +549,7 @@
                 {#if sendTransport === 'p2p'}
                   <Badge tone="success">{t('transportP2p', undefined, NS)}</Badge>
                 {:else if sendTransport === 'relay'}
-                  <Badge tone="warning">{t('transportRelay', undefined, NS)}</Badge>
+                  <Badge tone="neutral">{t('transportRelay', undefined, NS)}</Badge>
                 {/if}
                 {#if sendFingerprint}
                   <span class="drop-fp mono">
@@ -603,7 +600,6 @@
       <header class="drop-bay__head">
         <div class="drop-bay__heading">
           <h3>{t('receiveBayTitle', undefined, NS)}</h3>
-          <p>{t('receiveBayNote', undefined, NS)}</p>
         </div>
       </header>
 
@@ -658,7 +654,6 @@
 
         {#if !receiveActive}
           <div class="drop-receive-note">
-            <b>{t('receiveIdleTitle', undefined, NS)}</b>
             <p>{t('receiveIdleReason', undefined, NS)}</p>
           </div>
 
@@ -686,7 +681,7 @@
                   {#if receiveTransport === 'p2p'}
                     <Badge tone="success">{t('transportP2p', undefined, NS)}</Badge>
                   {:else if receiveTransport === 'relay'}
-                    <Badge tone="warning">{t('transportRelay', undefined, NS)}</Badge>
+                    <Badge tone="neutral">{t('transportRelay', undefined, NS)}</Badge>
                   {/if}
                   {#if receiveFingerprint}
                     <span class="drop-fp mono">
@@ -787,12 +782,6 @@
     color: var(--ink);
   }
 
-  .drop-bar__title p {
-    margin-top: 0.1875rem;
-    font-size: 0.84375rem;
-    color: var(--ink-3);
-  }
-
   .drop-bar__badges {
     display: inline-flex;
     align-items: center;
@@ -809,7 +798,7 @@
     border-radius: var(--r-key);
     background: var(--plate);
     color: var(--ink-2);
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     font-weight: 500;
     box-shadow:
       inset 0 1px 0 var(--plate-hi),
@@ -858,11 +847,6 @@
     color: var(--ink);
   }
 
-  .drop-bay__heading p {
-    font-size: 0.8125rem;
-    color: var(--ink-3);
-  }
-
   .drop-bay__composer,
   .drop-bay__active,
   .drop-receive-body {
@@ -878,11 +862,6 @@
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-  }
-
-  .drop-bay__hint {
-    font-size: 0.78125rem;
-    color: var(--ink-3);
   }
 
   .drop-bay__cta {
@@ -936,7 +915,7 @@
   }
 
   .drop-file-card__text span {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -957,12 +936,12 @@
   }
 
   .drop-code-well__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     color: var(--screen-ink-2);
   }
 
   .drop-code-well__ttl {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--screen-ink);
   }
@@ -1024,7 +1003,7 @@
   }
 
   .drop-status-well__msg {
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink);
   }
@@ -1037,7 +1016,7 @@
   }
 
   .drop-fp {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
@@ -1109,23 +1088,15 @@
   }
 
   .drop-receive-note {
-    font-size: 0.84375rem;
+    font-size: var(--text-base);
     line-height: 1.6;
     color: var(--ink-3);
-  }
-
-  .drop-receive-note b {
-    display: block;
-    font-size: 0.875rem;
-    font-weight: 650;
-    color: var(--ink);
-    margin-bottom: 0.1875rem;
   }
 
   .drop-alert {
     padding: 0.75rem 0.9375rem;
     color: var(--fault);
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     border-left: 3px solid var(--fault);
   }
 

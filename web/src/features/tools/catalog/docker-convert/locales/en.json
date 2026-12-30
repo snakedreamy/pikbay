@@ -1,5 +1,6 @@
 {
   "name": "Docker / Quadlet Converter",
+  "summary": "Convert container run commands to Compose or Quadlet files.",
   "description": "Convert docker run / podman run CLI commands into compose.yaml and Podman .container Quadlet units",
   "keywords": "docker, podman, compose, quadlet, systemd, container, yaml, unit",
   "inputLabel": "docker run / podman run Command",

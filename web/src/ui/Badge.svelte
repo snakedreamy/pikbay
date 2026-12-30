@@ -36,10 +36,11 @@
     border-radius: 0.25rem;
     background: var(--groove);
     color: var(--ink-2);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     line-height: 1.35;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
 

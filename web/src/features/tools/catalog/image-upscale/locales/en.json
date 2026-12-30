@@ -1,5 +1,6 @@
 {
   "name": "Image Super-Resolution Upscaler",
+  "summary": "Enlarge images up to 16× and compare with the original.",
   "description": "Enlarge images 2×–16× locally and slide to compare details, with streaming lossless PNG export up to 32,768 px / 400 MP.",
   "keywords": "image upscale,super resolution,resize,enlarge,denoise,illustration,screenshot,icon,photo,pixel art,8x,16x,32K,CNN,WebGL2,EASU,AI",
   "engine": "Reconstruction mode",

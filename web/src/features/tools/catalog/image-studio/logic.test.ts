@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyImageEnhancementToRgba,
-  applyRedactionBoxesToRgba,
-  detectImageFormat,
-  injectDemoGpsExifIntoJpeg,
-  inspectImageMetadata,
-  stripImageMetadataLossless,
-} from './logic';
+import { applyImageEnhancementToRgba, applyRedactionBoxesToRgba } from './pixels';
+import { detectImageFormat, inspectImageMetadata } from './logic';
+import { generateMetadata, injectDemoGpsExifIntoJpeg } from './exif';
+import { stripImageMetadataLossless } from './metadata';
 
 function buildMinimalJpeg(width = 64, height = 48): Uint8Array {
   // Minimal valid JPEG container: SOI + SOF0 (8-bit YCbCr 4:2:0) + COM + SOS + dummy entropy + EOI
@@ -150,6 +146,79 @@ describe('image-studio deep forensic logic', () => {
     expect(after.artist).toBe('');
     expect(after.width).toBe(120);
     expect(after.height).toBe(80);
+  });
+
+  it('keeps entropy and restart markers, but not inter-scan comments or content past EOI', () => {
+    const jpeg = new Uint8Array([...buildMinimalJpeg().slice(0, -2), 255, 0, 225, 255, 208, 1,
+      255, 254, 0, 5, 65, 66, 67, 255, 218, 0, 4, 0, 0, 14, 255, 217, 17, 18]);
+    expect(inspectImageMetadata(jpeg).trailingBytes).toBe(2);
+    const clean = stripImageMetadataLossless(jpeg)!;
+    expect([...clean.slice(-15)]).toEqual([255, 0, 225, 255, 208, 1, 255, 218, 0, 4, 0, 0, 14, 255, 217]);
+    expect(stripImageMetadataLossless(jpeg.slice(0, -4))).toBeNull();
+    expect(stripImageMetadataLossless(buildMinimalPngWithMetaAndAi().slice(0, -1))).toBeNull();
+  });
+
+  it('writes only synthetic fields to JPEG, PNG and simple WebP and can remove them again', () => {
+    const webp = new Uint8Array([82, 73, 70, 70, 18, 0, 0, 0, 87, 69, 66, 80,
+      86, 80, 56, 76, 5, 0, 0, 0, 47, 1, 0, 0, 16, 0]);
+    const profile = { ...generateMetadata(), latitude: -12.3456, longitude: -70.1234 };
+    for (const input of [injectDemoGpsExifIntoJpeg(buildMinimalJpeg(), 6, buildMinimalJpeg()),
+      buildMinimalPngWithMetaAndAi(), webp]) {
+      const result = stripImageMetadataLossless(input, profile)!;
+      expect(result).not.toBeNull();
+      const raw = new TextDecoder().decode(result);
+      expect(raw).toContain(profile.author);
+      expect(raw).not.toMatch(/Lab Operator|Alice|SN-PKB|Secret!|masterpiece|Workstation/);
+      const report = inspectImageMetadata(result);
+      expect(report.gpsLatitude).toBeCloseTo(profile.latitude, 5);
+      expect(report.hasEmbeddedThumbnail).toBe(false);
+      expect(report.orientation).toBe(input === webp || report.format === 'png' ? 1 : 6);
+      if (input === webp) {
+        expect(result[20]).toBe(0x18);
+        expect(new DataView(result.buffer).getUint32(4, true)).toBe(result.length - 8);
+      }
+      const cleared = stripImageMetadataLossless(result)!;
+      expect(new TextDecoder().decode(cleared)).not.toContain(profile.author);
+      expect(inspectImageMetadata(cleared).hasGps).toBe(false);
+    }
+  });
+
+  it('removes secondary JPEG previews and private chunks inside animated WebP frames', () => {
+    const jpeg = buildMinimalJpeg();
+    const jfxx = new Uint8Array([255, 216, 255, 224, 0, 9, 74, 70, 88, 88, 0, 16, 65, ...jpeg.slice(2)]);
+    expect(inspectImageMetadata(jfxx).hasEmbeddedThumbnail).toBe(true);
+    expect(stripImageMetadataLossless(jfxx)).toEqual(stripImageMetadataLossless(jpeg));
+
+    const chunk = (type: string, payload: number[]) => [
+      ...new TextEncoder().encode(type), payload.length, 0, 0, 0, ...payload, ...(payload.length % 2 ? [0] : []),
+    ];
+    const wrapper = (extra: number[]) => new Uint8Array(chunk('RIFF', [
+      87, 69, 66, 80, ...chunk('VP8X', [2, ...Array(9).fill(0)]), ...chunk('ANIM', Array(6).fill(0)),
+      ...chunk('ANMF', [...Array(16).fill(0), ...chunk('VP8L', [47, 0, 0, 0, 0]), ...extra]),
+    ]));
+    const animation = wrapper(chunk('XMP ', [65, 66]));
+    expect(inspectImageMetadata(animation).animated).toBe(true);
+    expect(stripImageMetadataLossless(animation)).toEqual(wrapper([]));
+    expect(stripImageMetadataLossless(animation.slice(0, -1))).toBeNull();
+  });
+
+  it('does not certify partial formats or suppress GIF comments', () => {
+    const gif = Uint8Array.from(atob('R0lGODlhAQABAIABAAAAAP///yH+BE5PVEUALAAAAAABAAEAAAICRAEAOw=='), c => c.charCodeAt(0));
+    expect(inspectImageMetadata(gif)).toMatchObject({ hasTextChunks: true, supportsLosslessStrip: false });
+    expect(stripImageMetadataLossless(gif)).toBeNull();
+    const secondFrame = new Uint8Array([...gif.slice(0, -1), ...gif.slice(gif.indexOf(0x2c))]);
+    expect(inspectImageMetadata(secondFrame).animated).toBe(true);
+  });
+
+  it('confines blur to its box and leaves uniform colors and alpha intact', () => {
+    const data = new Uint8ClampedArray(80 * 40 * 4).fill(255);
+    for (let i = 0; i < 4 * 80 * 40; i += 4) data[i] = (i / 4) % 80 < 40 ? 0 : 255;
+    applyRedactionBoxesToRgba(data, 80, 40, [{ id: 'a', x: 0.25, y: 0, w: 0.5, h: 1, style: 'blur' }]);
+    expect(data[39 * 4]).toBeGreaterThan(0);
+    expect(data[40 * 4]).toBeLessThan(255);
+    expect(data[19 * 4]).toBe(0);
+    expect(data[60 * 4]).toBe(255);
+    expect(data.every((v, i) => i % 4 === 0 || v === 255)).toBe(true);
   });
 
   it('applies pixelate/solid redaction boxes and CAS / document scan enhancement kernels cleanly', () => {

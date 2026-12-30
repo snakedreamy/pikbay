@@ -113,7 +113,7 @@ When managing a personal server, homelab, or Tailscale tailnet, bookmarks, inter
 
 - **One-Time 6-Digit Pairing & Single-Attempt Burn**: Open `/drop` on two devices simultaneously to transfer text snippets, `Ctrl+V` clipboard screenshots, or arbitrary files without accounts or persistent server buffers. Each 6-digit code (`code_ttl_seconds = 180`) allows **strictly one** join attempt—wrong codes, MAC mismatches, or mid-transfer disconnects immediately destroy the room.
 - **Ephemeral X25519 + PIN-Bound 256-Bit AEAD**: Both browsers generate ephemeral X25519 key pairs and derive session keys via `HKDF-SHA256` bound to both random salts and the 6-digit PIN. Metadata (filename, MIME, byte length) is encrypted and sent **only after** mutual Key Confirmation MACs succeed; payloads stream in `64 KiB` **ChaCha20-Poly1305** chunks with monotonic sequence numbers and an authenticated EOF frame (works identically on HTTPS and plain-HTTP LAN IPs).
-- **WebRTC Direct + Automatic Zero-Storage Ciphertext Relay Fallback**: Negotiates a direct LAN `RTCDataChannel` (`iceServers: []`, zero external STUN/TURN calls) so bytes bypass the server completely. When Wi-Fi AP isolation, container NAT, or cross-subnet routing blocks P2P after 3 seconds, `/drop` seamlessly streams the exact same AEAD ciphertext chunks through `/api/drop/ws` with bounded backpressure (`max_relay_mb = 1024`) and zero server storage.
+- **WebRTC Direct + Automatic Zero-Storage Ciphertext Relay Fallback**: Negotiates a direct LAN `RTCDataChannel` (`iceServers: []`, zero external STUN/TURN calls) so bytes bypass the server completely. When Wi-Fi AP isolation, container NAT, or cross-subnet routing blocks P2P after 3 seconds, `/drop` seamlessly streams the exact same AEAD ciphertext chunks through `/api/drop/ws` with bounded backpressure (`max_relay_mb = 1024`) and zero server storage. Delivery is acknowledged after the receiver assembles the file or decodes the text, not after a save to disk.
 
 ### 100% In-Browser IT Toolbox (`/tools`, 30 Tools)
 
@@ -123,14 +123,24 @@ Includes **30 lazy-chunked developer & sysadmin utilities** (architected for 100
 |---|---|
 | **Encoding, Math & Formats** | `Base64 Codec` (Standard / URL-Safe + binary file import/export), `URL Codec`, `JSON Formatter & Validator` (lossless 64-bit integers + exact line/column error locator), `YAML · JSON · TOML Converter` (three-way config converter & line/col validator), `Timestamp Converter` (`Auto / s / ms`, local DST & ISO 8601), `Radix Converter` (`BigInt` base 2–36), `RMB Uppercase Converter` (two-way PBOC Chinese financial uppercase & numeric converter with strict typo/ambiguity/rejection-risk validator and voucher digit grid), `Storage & Bandwidth Calculator` (SI `GB/TB` ↔ IEC `GiB/TiB` & protocol-aware link transfer ETA), `Color Space Converter` (`HEX / RGB / HSL / OKLCH`) |
 | **Crypto & Tokens** | `Hash Digest` (`SHA-1 / SHA-256 / SHA-384 / SHA-512` & `MD5`), `HMAC Generator`, `Bcrypt Hash & Verifier` (Web Worker cost-adjustable `$2b$` + `.htpasswd` & Caddy `basic_auth`), `Offline Text Encryption` (`PBKDF2-SHA256` + `AES-256-GCM` `PKB1` armor), `X.509 Certificate & CSR Inspector` (offline ASN.1 DER parser for cert chains & PKCS#10 CSRs with SANs, expiry countdown & SHA-256 fingerprints), `UUID v4 / v7 Generator`, `Password & Token Generator` (rejection-sampled CSPRNG + Shannon entropy), `JWT Offline Inspector`, `TOTP Generator` (RFC 6238 Base32 & `otpauth://` with Previous / Current / Next windows) |
-| **Text, Diff & Web** | `Text & File Diff` (dual file drop, NUL-byte binary SHA-256 check, Split/Unified views, collapsible context & trailing-space toggle), `Regex Tester` (capture table + Web Worker 800ms ReDoS timeout), `Text Stats & Case Converter` (graphemes, code points, UTF-8/UTF-16 sizes, CJK & words, `LF/CRLF` detection, reading time, token frequency & 9 naming styles), `URL Parser & Builder` (interactive Query parameter table & live URL reconstruction), `Device & Browser Inspector` (physical pixels, live `Hz` refresh rate, Client Hints, WebGL/WebGPU renderer, 1080p60 hardware codec matrix & Markdown/JSON report) |
+| **Text, Diff & Web** | `Text & File Diff` (dual file drop, SHA-256 comparison for files containing NUL or malformed UTF-8, Split/Unified views, collapsible context & trailing-space toggle), `Regex Tester` (capture table + Web Worker 800ms ReDoS timeout), `Text Stats & Case Converter` (graphemes, code points, UTF-8/UTF-16 sizes, CJK & words, `LF/CRLF` detection, reading time, token frequency & 9 naming styles), `URL Parser & Builder` (interactive Query parameter table & live URL reconstruction), `Device & Browser Inspector` (physical pixels, live `Hz` refresh rate, Client Hints, WebGL/WebGPU renderer, 1080p60 hardware codec matrix & Markdown/JSON report) |
 | **Network, Ops & Graphics** | `IPv4 / IPv6 Subnet Calculator` (`BigInt` CIDR math, RFC 3021 `/31` & RFC 5952 compression), `Chmod Calculator` (POSIX `rwx` + `SUID / SGID / Sticky` matrix ↔ octal/symbolic/CLI), `Docker / Quadlet Converter` (`docker/podman run` → `compose.yaml` & Podman `.container` Quadlet), `Cron Parser` (5/6-field Vixie Cron + next 8 local runs), `QR Code Generator & Scanner` (`SVG` / `PNG` export + offline drag-drop / `Ctrl+V` screenshot Reed-Solomon QR decoder), `Image Compressor & Privacy Scrubber` (deep GPS/timezone/serial/hidden EXIF thumbnail/AI prompt/container forensics, lossless EXIF stripper, drag-to-redact mosaic/blur & `WebP / AVIF / JPEG / PNG` encoder), `Image Super-Resolution Upscaler` (first-party 32-channel dual-domain native `2×`/`4×` CNN + directional spatial SR + pixel-art `2×–16×` tiled `WebGL2` / Worker upscaler with up to `32K / 400 MP` streaming PNG export and split comparison curtain) |
 
-Press `/` or `⌘K` (`Ctrl+K`) anywhere to open the global command palette and search bookmarks, hosts, workspaces, and all 30 tools across **English** and **Simplified Chinese (`简体中文`)**.
+Press `/` or `⌘K` (`Ctrl+K`) anywhere to open the global command palette and search bookmarks, hosts, workspaces, and all 30 tools across **English** and **Simplified Chinese (`简体中文`)**. Hover, focus or tap `?` beside a tool name for details.
+
+#### Before sharing a photo
+
+1. Open **Image Compressor & Privacy Scrubber** and choose, drop or paste an image. Review the summary or expand **Source details** to check coordinates, device identifiers and hidden thumbnails.
+2. Removal is the default. To keep fictional fields, choose **Use fictional data**. Preview the generated location, capture time, camera and author or use **Shuffle**. JPEG, PNG and WebP support this option. The tool reads the fields back before offering the copy.
+3. Lossless metadata editing preserves the original pixels, orientation and color profile. To cover faces, documents or credentials, draw a solid cover and choose **Export copy** instead. Re-encoding an animation exports a still frame. The original file is not modified.
+
+Random coordinates can refer to real places. Prefer removal if you do not need location fields. Metadata inspection cannot identify text or landmarks in the scene or rule out all hidden data. Blur and pixelation do not guarantee that details are unreadable.
 
 ---
 
 ## Getting Started
+
+The features and defaults above describe source version `0.3.2`. The download example uses the released `v0.3.1` (25 tools). If `v0.3.2` is not on the Releases page yet, follow “Building & Verifying from Source” for the new features.
 
 ### Option 1: Prebuilt Binary + `systemd` (Recommended for Bare Metal / SBCs)
 
@@ -200,7 +210,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/api/meta
 ```
 
-- **Upgrading & Rollback**: Replace `/opt/pikbay/pikbay` with the new binary (`./pikbay --version`) and run `sudo systemctl restart pikbay`. Existing `v0.1.0` and `v0.2.0` `config.toml` files (`version = 1`) work with `v0.3.1` without modification (`[drop]` defaults apply automatically). If a future major release ever changes `version`, `pikbay` refuses to start rather than mutating your file in place, allowing instant rollback by restoring the previous binary.
+- **Upgrading & rollback**: Keep the old binary. Check `./pikbay --version`, replace `/opt/pikbay/pikbay`, run `sudo systemctl restart pikbay` and check `/healthz` and `/api/meta`. Configuration remains `version = 1` and is never rewritten. If validation fails, check bracketed IPv6 addresses, ports (1–65535) and speed-test concurrency, or restore the previous binary and restart. Review the higher default speed-test and relay limits in `CHANGELOG.md` against your proxy limits and data allowance.
 
 ---
 
@@ -304,7 +314,7 @@ For **Nginx**, forward `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host
 | `PIKBAY_AUTH_PASSWORD` | — | Optional plaintext password injected via environment (hashed into Argon2id in memory at startup) |
 | `PIKBAY_AUTH_PASSWORD_HASH` | — | Optional Argon2id PHC hash string injected via environment |
 | `pikbay hash-password` | — | Reads a password line from `stdin` and outputs an Argon2id PHC hash |
-| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.1 (...)`) |
+| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.2 (...)`) |
 
 ### Building & Verifying from Source
 

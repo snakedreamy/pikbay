@@ -2,6 +2,25 @@
 
 All notable changes to `pikbay` are documented in this file. Published release sections are append-only; newer releases are added at the top.
 
+## [0.3.2] - Unreleased
+
+### Added
+
+- Five new local tools (30 total): two-way RMB financial uppercase conversion and voucher validation, storage and bandwidth conversion, certificate/CSR inspection, image compression and redaction, and 2×–16× image upscaling with first-party 2×/4× models and streaming PNG output.
+- JPEG, PNG and WebP copies can optionally replace source metadata with locally generated fictional coordinates, capture time, camera and author. Removal is the default. Preview, regenerate and recheck the result before sharing.
+
+### Fixed
+
+- Invalidate stale plaintext, image exports, password results and asynchronous file reads. Process redaction and image encoding in a Worker, strip inter-scan comments and trailing data, and report incomplete inspections explicitly.
+- Wait for local file assembly before acknowledging Drop delivery. Lock open tabs on sign-out, clear the bookmark cache, mask sensitive fields and keep disk selection stable across reordering.
+- Correct Docker boolean flags, binary/UTF-8 file comparisons, URL editor row identity, TOML and JWT numeric precision, fractional storage conversion, RMB variants, color parsing and special-use IP labels.
+- Keep keyboard focus and the active search result inside the command palette. Tool cards retain their original size, subtitles and text colors, with clearer descriptions of each tool’s inputs and results. Workbenches show primary actions first and technical details on demand.
+
+### Configuration and upgrade notes
+
+- Config format remains `version = 1`. Startup now rejects malformed IPv6 authorities, invalid ports and concurrency values exceeding the runtime limit. Fix those entries before upgrading.
+- Compared with 0.3.1, default speed-test caps are now 512 MiB per download, 256 MiB per upload and 500 GiB per day; the default encrypted relay cap is 1024 MiB per session. Review proxy limits and set explicit caps to retain prior defaults.
+
 ## [0.3.1] - 2026-11-28
 
 ### Fixes

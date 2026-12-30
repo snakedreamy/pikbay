@@ -9,6 +9,7 @@ import type { DashboardData, DashboardGroup, SystemTelemetrySnapshot } from './t
 
 let cachedGroups: DashboardGroup[] | null = null;
 let previewOverrideGroups: DashboardGroup[] | null = null;
+let cacheEpoch = 0;
 let inflightLoad: Promise<DashboardData> | null = null;
 
 function buildBookmarkSearchEntries(sourceGroups: DashboardGroup[]): SearchEntry[] {
@@ -44,6 +45,7 @@ export function setPreviewBookmarkGroups(groups: DashboardGroup[] | null): void 
 }
 
 export function clearDashboardBookmarksCache(): void {
+  cacheEpoch++;
   inflightLoad = null;
   if (cachedGroups !== null) {
     cachedGroups = null;
@@ -52,6 +54,7 @@ export function clearDashboardBookmarksCache(): void {
 }
 
 export async function fetchDashboardData(signal?: AbortSignal): Promise<DashboardData> {
+  const epoch = cacheEpoch;
   const res = await fetch('/api/dashboard', {
     method: 'GET',
     headers: { Accept: 'application/json' },
@@ -61,6 +64,7 @@ export async function fetchDashboardData(signal?: AbortSignal): Promise<Dashboar
     throw new ApiHttpError(res.status, 'dashboard_error', `HTTP ${res.status}`);
   }
   const data = (await res.json()) as DashboardData;
+  if (signal?.aborted || epoch !== cacheEpoch) throw new DOMException('Cancelled', 'AbortError');
   cachedGroups = data.groups;
   notifySearchSourceChanged();
   return data;
@@ -73,9 +77,10 @@ export async function ensureDashboardBookmarksLoaded(
     return cachedGroups;
   }
   if (!inflightLoad) {
-    inflightLoad = fetchDashboardData(signal).finally(() => {
-      inflightLoad = null;
+    const load = fetchDashboardData(signal).finally(() => {
+      if (inflightLoad === load) inflightLoad = null;
     });
+    inflightLoad = load;
   }
   const data = await inflightLoad;
   return data.groups;

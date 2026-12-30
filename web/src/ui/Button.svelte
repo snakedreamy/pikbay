@@ -87,7 +87,7 @@
   .pk-key--sm {
     height: 2.125rem;
     padding: 0 0.75rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
   }
   .pk-key--md {
     height: 2.3125rem;

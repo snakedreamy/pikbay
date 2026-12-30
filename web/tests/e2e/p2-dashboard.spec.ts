@@ -36,3 +36,19 @@ test.describe('P2 Global Telemetry Strip, Auto Multi-Disk Discovery & Bookmarks'
     await expect(page.getByRole('option', { name: /Base64/i })).toBeVisible();
   });
 });
+
+test('follows the selected disk by path after a reorder and falls back on removal', async ({ page }) => {
+  const a = { label: 'Alpha', path: '/a', usedBytes: 10, totalBytes: 100, percent: 10 };
+  const b = { ...a, label: 'Beta', path: '/b', percent: 85, usedBytes: 85 };
+  let disks = [a, b];
+  await page.route('/api/system', (route) => route.fulfill({ json: { disks } }));
+  await page.goto('/');
+  const tabs = page.locator('.sys-disk-tab');
+  await tabs.last().click();
+  disks = [b, a];
+  await expect(tabs.first()).toHaveText('Beta');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  disks = [a, { ...b, label: 'Gamma', path: '/c' }];
+  await expect(tabs.last()).toHaveText('Gamma');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+});

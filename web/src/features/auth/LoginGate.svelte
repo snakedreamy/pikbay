@@ -65,7 +65,6 @@
         <span class="auth-card__brand">{siteTitle}</span>
       </div>
       <h2>{t('title', undefined, 'auth')}</h2>
-      <p>{t('subtitle', undefined, 'auth')}</p>
     </header>
 
     <div class="auth-card__fields">
@@ -149,13 +148,6 @@
     font-size: 1.1875rem;
     font-weight: 700;
     color: var(--ink);
-  }
-
-  .auth-card__head p {
-    font-size: 0.75rem;
-    color: var(--ink-3);
-    line-height: 1.5;
-    max-width: 20rem;
   }
 
   .auth-card__fields {

@@ -59,7 +59,7 @@
     error={!result.ok ? result.error : undefined}
   >
     <Input
-      id="pk-totp-secret"
+      id="pk-totp-secret" type="password"
       bind:value={rawInput}
       placeholder={t('secretPlaceholder', undefined, NS)}
       mono

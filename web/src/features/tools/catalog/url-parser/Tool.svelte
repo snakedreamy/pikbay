@@ -29,12 +29,15 @@
     { id: 'q-1', key: 'role', value: 'edge', enabled: true },
     { id: 'q-2', key: 'limit', value: '50', enabled: true },
   ]);
-  let rowSeq = 10;
+  let rowSeq = 0;
 
   function syncFromRawUrl() {
     const res = parseUrlDeep(rawUrl);
     if (!res.ok) {
       parseError = true;
+      buildError = null;
+      protocol = username = password = hostname = port = pathname = hash = origin = '';
+      params = [];
       return;
     }
     parseError = false;
@@ -72,7 +75,7 @@
   }
 
   function addParamRow() {
-    params = [...params, { id: `q-${++rowSeq}`, key: 'param', value: '', enabled: true }];
+    params = [...params, { id: `added-${++rowSeq}`, key: 'param', value: '', enabled: true }];
     syncToRawUrl();
   }
 
@@ -109,6 +112,7 @@
   >
     <Input
       id="pk-up-raw"
+      type={password || /^[^:/?#]+:\/\/[^/?#]*:[^/?#]*@/.test(rawUrl.trim()) ? 'password' : 'text'}
       bind:value={rawUrl}
       mono
       clearable
@@ -162,14 +166,14 @@
       <Input id="pk-up-user" bind:value={username} mono oninput={syncToRawUrl} />
     </Field>
     <Field label={t('passLabel', undefined, NS)} forId="pk-up-pass">
-      <Input id="pk-up-pass" bind:value={password} mono oninput={syncToRawUrl} />
+      <Input id="pk-up-pass" type="password" bind:value={password} mono oninput={syncToRawUrl} />
     </Field>
   </div>
 
   <div class="up-section">
     <div class="up-section__head">
       <span class="up-section__title">
-        {t('querySection', { count: params.length }, NS)}
+        {t('querySection', undefined, NS)}{params.length ? ` (${params.length})` : ''}
       </span>
       <Button variant="secondary" size="sm" onclick={addParamRow}>
         <Icon name="plus" size="xs" />
@@ -232,7 +236,10 @@
     {/if}
   </div>
 
-  <CodeBlock label={t('rebuiltLabel', undefined, NS)} code={rebuilt} wrap />
+  {#if !parseError && !buildError && buildResult.ok}
+    <CodeBlock label={t('rebuiltLabel', undefined, NS)} code={rebuilt}
+      displayCode={rebuilt.replace(/^(\w[\w+.-]*:\/\/[^/?#@]*:)[^/?#@]*@/, '$1••••••@')} wrap />
+  {/if}
 </div>
 
 <style>

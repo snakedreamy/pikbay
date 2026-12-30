@@ -160,21 +160,20 @@
   }
 
   async function handleLogout() {
+    onloggedout?.();
     try {
       await logoutSession();
     } catch {
       pushToast(t('topbar.logoutError'), 'danger');
-    } finally {
-      onloggedout?.();
     }
   }
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
-<a class="sr-only" href="#pk-main-content">{t('app.skipToContent')}</a>
+<a inert={paletteOpen} class="sr-only" href="#pk-main-content">{t('app.skipToContent')}</a>
 
-<div class="bench">
+<div class="bench" inert={paletteOpen}>
   <header class="bench__header-wrap">
     <!-- Symmetric left / center / right top bar -->
     <div class="top">
@@ -248,9 +247,9 @@
         />
 
         {#if authenticated && meta?.auth.enabled}
-          <Button variant="ghost" size="sm" onclick={handleLogout}>
+          <Button variant="ghost" size="sm" title={t('topbar.logout')} onclick={handleLogout}>
             <Icon name="log-out" size="xs" />
-            <span>{t('topbar.logout')}</span>
+            <span class="top__logout-label">{t('topbar.logout')}</span>
           </Button>
         {/if}
       </div>
@@ -272,10 +271,10 @@
   <footer class="bench__foot mono">
     {#if meta}
       <span>
-        {meta.title} v{meta.version}{meta.commit ? ` · ${meta.commit}` : ''}
+        {meta.title}{meta.version ? ` v${meta.version}` : ''}{meta.commit ? ` · ${meta.commit}` : ''}
       </span>
     {:else}
-      <span>pikbay v0.3.1</span>
+      <span>pikbay</span>
     {/if}
   </footer>
 </div>
@@ -287,6 +286,7 @@
 <style>
   .bench {
     min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
@@ -302,7 +302,7 @@
     min-height: var(--topbar-h);
     padding: 0.625rem 0;
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 1rem;
   }
@@ -467,7 +467,7 @@
     color: var(--ink-3);
   }
 
-  @media (max-width: 920px) {
+  @media (max-width: 1040px) {
     .bench__header-wrap,
     .bench__main,
     .bench__foot {
@@ -483,9 +483,30 @@
       order: 3;
       width: 100%;
     }
+    .top__nav-item { padding: 0 0.25rem; gap: 0.25rem; }
     .top__nav {
       width: 100%;
       grid-auto-columns: minmax(0, 1fr);
     }
+  }
+  @media (max-width: 600px) {
+    .top__search span, .top__search kbd { display: none; }
+    .top__right { gap: 0.25rem; justify-content: flex-end; }
+    .top__logout-label {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .top__right :global(.pk-key) { padding-inline: 0.5rem; }
+    .top__brand { gap: 0.375rem; }
+    .top__brand h1 { font-size: 1rem; }
+    .top__right :global(.pk-select-wrap[data-inline='true'] .pk-select) {
+      padding-inline: 0.5rem 1.5rem;
+    }
+    .top { column-gap: 0.25rem; }
+    .top__nav-icon { display: none; }
+    .top__nav-item { font-size: var(--text-base); }
   }
 </style>

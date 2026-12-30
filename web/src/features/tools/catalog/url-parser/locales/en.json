@@ -1,5 +1,6 @@
 {
   "name": "URL Parser & Builder",
+  "summary": "Edit the host, path and query parameters to rebuild a URL.",
   "description": "Inspect protocol, credentials, host, port, path, hash, and edit Query parameters row-by-row",
   "keywords": "url, uri, query, searchparams, parse, builder, host, path",
   "inputLabel": "Input URL",
@@ -14,9 +15,9 @@
   "passLabel": "Password",
   "hashLabel": "Fragment (#)",
   "originLabel": "Origin",
-  "querySection": "Query Parameters ({{count}})",
+  "querySection": "Query parameters",
   "addParam": "Add Parameter",
-  "emptyParams": "No query parameters present — click Add Parameter to append key/value pairs.",
+  "emptyParams": "No query parameters",
   "colEnabled": "Use",
   "colKey": "Key",
   "colValue": "Decoded Value",

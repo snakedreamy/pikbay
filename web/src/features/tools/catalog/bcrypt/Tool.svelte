@@ -24,6 +24,7 @@
   let verifyResult = $state<BcryptVerifyOutput | null>(null);
 
   let workerRef: Worker | null = null;
+  let workerFailed = $state(false);
   let reqSeq = 0;
   let latestGenId = 0;
   let latestVerifyId = 0;
@@ -31,7 +32,17 @@
   function getWorker(): Worker | null {
     if (typeof Worker === 'undefined') return null;
     if (!workerRef) {
-      workerRef = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      try {
+        workerRef = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      } catch {
+        return null;
+      }
+      workerRef.onerror = () => {
+        workerRef?.terminate();
+        workerRef = null;
+        computingGen = false;
+        workerFailed = true;
+      };
       workerRef.onmessage = (ev: MessageEvent<BcryptWorkerResponse>) => {
         const data = ev.data;
         if (data.op === 'generate' && data.id === latestGenId) {
@@ -49,12 +60,20 @@
     return workerRef;
   }
 
+  function invalidateGeneration() {
+    latestGenId = ++reqSeq;
+    computingGen = false;
+    genResult = null;
+  }
+
   function runGenerate() {
+    invalidateGeneration();
     if (!password) {
       genResult = null;
       return;
     }
     const rounds = Number(roundsStr) || 10;
+    workerFailed = false;
     const w = getWorker();
     if (!w) {
       genResult = generateBcryptHashSync(password, rounds, username);
@@ -73,16 +92,15 @@
   }
 
   function runVerify(candPass: string, target: string) {
-    if (!target.trim()) {
-      verifyResult = null;
-      return;
-    }
+    latestVerifyId = ++reqSeq;
+    verifyResult = null;
+    if (!target.trim()) return;
+    workerFailed = false;
     const w = getWorker();
     if (!w) {
       verifyResult = verifyBcryptHashSync(candPass, target);
       return;
     }
-    latestVerifyId = ++reqSeq;
     w.postMessage({
       id: latestVerifyId,
       op: 'verify',
@@ -104,6 +122,7 @@
 </script>
 
 <div class="bc-bench">
+  {#if workerFailed}<div role="alert">{t('workerFailed', undefined, NS)}</div>{/if}
   <!-- Generate Hash & Basic Auth section -->
   <section class="bc-section">
     <div class="bc-section__head">
@@ -123,8 +142,9 @@
       <div class="bc-gen-row__pass">
         <Field label={t('passLabel', undefined, NS)} forId="pk-bc-pass">
           <Input
-            id="pk-bc-pass"
+            id="pk-bc-pass" type="password"
             bind:value={password}
+            oninput={invalidateGeneration}
             placeholder={t('passPlaceholder', undefined, NS)}
             mono
           />
@@ -134,16 +154,12 @@
       <div class="bc-gen-row__rounds">
         <Field label={t('roundsLabel', undefined, NS)} forId="pk-bc-rounds">
           <Select
+            id="pk-bc-rounds"
             name="bc-rounds"
             ariaLabel={t('roundsLabel', undefined, NS)}
             bind:value={roundsStr}
-            options={[
-              { value: '8', label: '8 (Fast)' },
-              { value: '10', label: '10 (Standard)' },
-              { value: '12', label: '12 (Recommended)' },
-              { value: '13', label: '13 (High)' },
-              { value: '14', label: '14 (Paranoid)' },
-            ]}
+            onchange={invalidateGeneration}
+            options={['8', '10', '12', '13', '14'].map((value) => ({ value, label: value }))}
           />
         </Field>
       </div>
@@ -200,7 +216,7 @@
       </Field>
       <Field label={t('verifyPassLabel', undefined, NS)} forId="pk-bc-vpass">
         <Input
-          id="pk-bc-vpass"
+          id="pk-bc-vpass" type="password"
           bind:value={verifyPassword}
           mono
           oninput={() => runVerify(verifyPassword, verifyHash)}

@@ -1,5 +1,6 @@
 {
   "name": "URL 编解码",
+  "summary": "对完整网址或单个参数进行编码，解码时还原中文和特殊字符。",
   "description": "支持参数组件 (encodeURIComponent) 与完整链接 (encodeURI) 双模式互转",
   "keywords": "url, 编码, 解码, 百分号, encodeuricomponent",
   "encode": "编码",

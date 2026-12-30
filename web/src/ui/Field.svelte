@@ -80,7 +80,7 @@
   }
 
   .pk-field__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-base);
     font-weight: 500;
     letter-spacing: 0.06em;
     color: var(--ink-2);
@@ -93,18 +93,18 @@
   }
 
   .pk-field__meta {
-    font-size: 0.6875rem;
+    font-size: var(--text-base);
     color: var(--ink-3);
   }
 
   .pk-field__hint {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     line-height: 1.5;
     color: var(--ink-3);
   }
 
   .pk-field__error {
-    font-size: 0.75rem;
+    font-size: var(--text-base);
     line-height: 1.5;
     color: var(--fault);
   }
