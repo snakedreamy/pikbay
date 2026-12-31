@@ -334,10 +334,6 @@ export function parseUaAndHints(
   };
 }
 
-export function detectSoftwareRasterizer(renderer: string): boolean {
-  return /SwiftShader|llvmpipe|softpipe|Software Rasterizer|Microsoft Basic Render/i.test(renderer);
-}
-
 export function formatDeviceReportJson(report: DeviceDiagnosticReport): string {
   return JSON.stringify(report, null, 2);
 }

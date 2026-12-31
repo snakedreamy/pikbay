@@ -32,7 +32,7 @@
   "replace": "换图",
   "clear": "清空",
   "start": "开始放大",
-  "cancel": "取消",
+  "cancel": "停止",
   "download": "下载图片",
   "invalid": "无法读取这张图片。请选择完整的 PNG、WebP 或 JPEG 文件。",
   "sampleError": "无法生成样图，请选择本地图片。",
@@ -40,5 +40,15 @@
   "exportError": "浏览器无法按所选格式导出，请改用 PNG 或调低放大倍率。",
   "fileLimit": "文件超过 256 MiB，请选择较小的图片。",
   "smallerScale": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px，超出单边 32,768 px 或 4 亿像素上限；当前图片最高可选 {{maxAllowed}}。",
-  "smallerFile": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px。即使选 2× 也会超出单边 32,768 px 或 4 亿像素上限，请先裁剪或缩小原图。"
+  "smallerFile": "原图 {{width}} × {{height}}，放大 {{scale}} 倍后为 {{target}} px。即使选 2× 也会超出单边 32,768 px 或 4 亿像素上限，请先裁剪或缩小原图。",
+  "cpuMode": "此模式仅使用 CPU",
+  "noCanvas": "浏览器不支持后台画布",
+  "noWebgl": "无法创建后台 WebGL2 上下文，请检查浏览器硬件加速",
+  "software": "浏览器正在使用软件渲染，请检查硬件加速",
+  "noFloat": "显卡未提供浮点渲染支持",
+  "noMrt": "显卡不支持四路同时输出",
+  "shader": "显卡着色器编译或链接失败",
+  "gpuInit": "显卡资源分配失败",
+  "gpuRun": "显卡计算或读取结果失败，已切换至 CPU",
+  "contextLost": "显卡上下文丢失，已切换至 CPU"
 }

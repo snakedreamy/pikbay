@@ -32,7 +32,7 @@
   "replace": "Replace",
   "clear": "Clear",
   "start": "Upscale",
-  "cancel": "Cancel",
+  "cancel": "Stop",
   "download": "Download",
   "invalid": "Can't read this image. Choose an intact PNG, WebP or JPEG file.",
   "sampleError": "Can't generate the sample. Choose a local image instead.",
@@ -40,5 +40,15 @@
   "exportError": "The browser couldn't export this format. Try PNG or reduce the scale factor.",
   "fileLimit": "This file exceeds 256 MiB. Choose a smaller image.",
   "smallerScale": "{{width}} × {{height}} at {{scale}}× produces {{target}} px, exceeding 32,768 px per side or 400 megapixels. Choose up to {{maxAllowed}} instead.",
-  "smallerFile": "{{width}} × {{height}} at {{scale}}× produces {{target}} px. Even 2× exceeds 32,768 px per side or 400 megapixels. Crop or shrink the original first."
+  "smallerFile": "{{width}} × {{height}} at {{scale}}× produces {{target}} px. Even 2× exceeds 32,768 px per side or 400 megapixels. Crop or shrink the original first.",
+  "cpuMode": "CPU-only mode",
+  "noCanvas": "Offscreen canvas unavailable",
+  "noWebgl": "Worker WebGL2 unavailable. Check browser hardware acceleration.",
+  "software": "Software rendering detected. Check browser hardware acceleration.",
+  "noFloat": "Floating-point rendering unavailable",
+  "noMrt": "Four render targets unavailable",
+  "shader": "Shader compilation or linking failed",
+  "gpuInit": "GPU allocation failed",
+  "gpuRun": "GPU computation or readback failed. Switched to CPU.",
+  "contextLost": "GPU context lost. Switched to CPU."
 }

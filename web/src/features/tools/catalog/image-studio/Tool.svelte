@@ -5,7 +5,8 @@
   import { Badge, Button, CopyButton, Field, Icon, Input, Segmented, Select } from '../../../../ui';
   import { MAX_IMAGE_FILE_BYTES, type ExifPrivacyReport, type OutputMimeType } from './logic';
   import { generateMetadata, injectDemoGpsExifIntoJpeg, type SyntheticMetadata } from './exif';
-  import type { EnhancementMode, RedactionBox, RedactionStyle } from './pixels';
+  import type { EnhancementMode } from '../../../../lib/image-enhance';
+  import type { RedactionBox, RedactionStyle } from '../../../../lib/image-redaction';
   import type { Job, Reply } from './worker';
 
   const NS = 'tool:image-studio';

@@ -4,8 +4,8 @@ import {
   type ExifPrivacyReport, type OutputMimeType,
 } from './logic';
 import { stripImageMetadataLossless } from './metadata';
-import { applyImageEnhancementToRgba, applyRedactionBoxesToRgba, enhancementRadius,
-  type EnhancementMode, type RedactionBox } from './pixels';
+import { applyImageEnhancementToRgba, enhancementRadius, type EnhancementMode } from '../../../../lib/image-enhance';
+import { applyRedactionBoxesToRgba, type RedactionBox } from '../../../../lib/image-redaction';
 
 type Render = {
   action: 'render';

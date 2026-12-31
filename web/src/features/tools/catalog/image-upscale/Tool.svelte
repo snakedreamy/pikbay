@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rasterType } from '../../../../lib/raster-type';
   import { onDestroy, onMount } from 'svelte';
   import { formatBytes, t, type InterpolationParams } from '../../../../lib/i18n/index.svelte';
   import { Badge, Button, Icon, Segmented, Select } from '../../../../ui';
@@ -8,12 +9,12 @@
     fitsCanvas,
     MAX_BYTES,
     MODES,
-    rasterType,
     SCALES,
     type Mode,
     type Scale,
   } from './logic';
   import { sampleImage } from './sample';
+  import type { Backend } from './gpu';
   import type { Reply, Request } from './worker';
 
   const PREVIEW_CAP_SIDE = 4096;
@@ -40,7 +41,7 @@
   let exportFile = $state<Blob>();
   let stage = $state<'read' | 'run' | 'encode' | 'idle'>('idle');
   let progress = $state(0);
-  let backend = $state('');
+  let backend = $state<Backend>();
   let streamingMode = $state(false);
   let elapsed = $state(0);
   let error = $state('');
@@ -77,18 +78,16 @@
 
   function cancel() {
     generation++;
-    if (worker) {
-      worker.onmessage = worker.onerror = null;
-      worker.postMessage('cancel');
-      worker = undefined;
-    }
+    worker?.terminate();
+    worker = undefined;
     if (pending) pending.width = 0;
     pending = undefined;
     if (output) output.width = 0;
     output = null;
     exportFile = undefined;
     progress = elapsed = 0;
-    backend = error = '';
+    backend = undefined;
+    error = '';
     streamingMode = false;
     stage = 'idle';
   }
@@ -152,7 +151,6 @@
       ctx.drawImage(img, 0, 0);
       fileName = name;
       source = ctx.canvas;
-      void run();
     } catch {
       if (generation === id) error = 'invalid';
     } finally {
@@ -184,10 +182,13 @@
     if (file) void load(file, file.name);
   }
 
+  function invalidate() {
+    if (stage !== 'read' && source) cancel();
+  }
+
   async function run() {
-    if (!source) return;
+    if (!source || busy || over) return;
     cancel();
-    if (over) return;
     const id = generation;
     stage = 'run';
     const fail = () => {
@@ -238,6 +239,10 @@
       task.onmessage = ({ data: msg }: MessageEvent<Reply>) => {
         if (id !== generation) return;
         if (msg.type === 'error') return fail();
+        if (msg.type === 'backend') {
+          backend = msg.backend;
+          return;
+        }
         if (msg.type === 'done') {
           if (scratchTile) scratchTile.width = 0;
           worker = pending = undefined;
@@ -271,7 +276,6 @@
           if (ctx!.isContextLost()) throw new Error('Canvas unavailable');
           written += w * h;
           progress = Math.floor((100 * written) / (outW * outH));
-          backend = msg.gpu ? 'WebGL2 GPU' : 'Worker CPU';
           task.postMessage('next');
         } catch {
           if (scratchTile) scratchTile.width = 0;
@@ -365,8 +369,8 @@
         options={engines}
         ariaLabel={tr('engine')}
         onchange={(v) => {
+          invalidate();
           mode = v as Mode;
-          void run();
         }}
       />
     </div>
@@ -376,9 +380,9 @@
         options={scales}
         ariaLabel={tr('scale')}
         onchange={(v) => {
+          invalidate();
           scale = Number(v) as Scale;
-          if (!fitsCanvas(width, height, scale)) format = 'png';
-          void run();
+          if (width && !fitsCanvas(width, height, scale)) format = 'png';
         }}
       />
       <Select
@@ -386,7 +390,7 @@
         value={needsStreamingPng || streamingMode ? 'png' : format}
         options={formats}
         ariaLabel={tr('format')}
-        disabled={stage === 'encode' || needsStreamingPng || streamingMode}
+        disabled={busy || needsStreamingPng || streamingMode}
         onchange={(v) => {
           format = v;
           void encode();
@@ -403,6 +407,36 @@
         <Badge tone="info">{tr('streamingBadge')}</Badge>
       {/if}
       <Segmented size="sm" bind:value={view} options={views} ariaLabel={tr('zoom')} />
+    </div>
+  {/if}
+
+  {#if source || busy}
+    <div class="footer">
+      {#if source}
+        <div class="actions">
+          <Button size="sm" icon="refresh-cw" onclick={() => input.click()}>{tr('replace')}</Button>
+          <Button size="sm" icon="trash-2" variant="ghost" onclick={reset}>{tr('clear')}</Button>
+        </div>
+      {/if}
+      <div class="readout" role="status">
+        {#if busy || output}<span class="lamp" data-color={busy ? 'amber' : 'mint'}></span>{/if}
+        {#if backend}
+          <span class="mono" title={backend.renderer}>{backend.reason ? 'Worker CPU' : 'WebGL2 GPU'}</span>
+          {#if backend.reason}<span>{tr(backend.reason)}</span>{/if}
+        {/if}
+        {#if stage === 'run'}<span>{tr('processing', { progress })}</span>
+        {:else if stage === 'read'}<span>{tr('reading')}</span>
+        {:else if stage === 'encode'}<span>{tr('encoding')}</span>
+        {:else if output}<span class="mono">{elapsed} ms</span>{/if}
+        {#if exportFile}<span class="mono">{formatBytes(exportFile.size)}</span>{/if}
+      </div>
+      {#if busy}
+        <Button icon="square" onclick={stage === 'read' ? reset : cancel}>{tr('cancel')}</Button>
+      {:else if exportFile}
+        <Button variant="primary" icon="download" onclick={download}>{tr('download')}</Button>
+      {:else if source && !over}
+        <Button variant="primary" icon="sparkles" onclick={run}>{tr('start')}</Button>
+      {/if}
     </div>
   {/if}
 
@@ -448,32 +482,7 @@
     </p>
   {/if}
 
-  {#if source || busy}
-    <div class="footer">
-      {#if source}
-        <div class="actions">
-          <Button size="sm" icon="refresh-cw" onclick={() => input.click()}>{tr('replace')}</Button>
-          <Button size="sm" icon="trash-2" variant="ghost" onclick={reset}>{tr('clear')}</Button>
-        </div>
-      {/if}
-      <div class="readout" role="status">
-        {#if busy || output}<span class="lamp" data-color={busy ? 'amber' : 'mint'}></span>{/if}
-        {#if backend}<span class="mono">{backend}</span>{/if}
-        {#if stage === 'run'}<span>{tr('processing', { progress })}</span>
-        {:else if stage === 'read'}<span>{tr('reading')}</span>
-        {:else if stage === 'encode'}<span>{tr('encoding')}</span>
-        {:else if output}<span class="mono">{elapsed} ms</span>{/if}
-        {#if exportFile}<span class="mono">{formatBytes(exportFile.size)}</span>{/if}
-      </div>
-      {#if busy}
-        <Button icon="square" onclick={stage === 'read' ? reset : cancel}>{tr('cancel')}</Button>
-      {:else if exportFile}
-        <Button variant="primary" icon="download" onclick={download}>{tr('download')}</Button>
-      {:else if source && !over}
-        <Button variant="primary" icon="sparkles" onclick={run}>{tr('start')}</Button>
-      {/if}
-    </div>
-  {/if}
+
 </div>
 
 <style>
@@ -518,6 +527,8 @@
   .readout {
     margin-left: auto;
     gap: 0.625rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .screen {
     min-height: 17rem;

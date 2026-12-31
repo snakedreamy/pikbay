@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import HardwareTests from './HardwareTests.svelte';
+  import '../../instruments.css';
   import { formatBytes, t } from '../../../../lib/i18n/index.svelte';
   import { Badge, Button, CopyButton, Meter } from '../../../../ui';
+  import { detectSoftwareRasterizer } from '../../../../lib/renderer';
   import {
     computeAspectRatio,
     computeRefreshRateFromTimestamps,
-    detectSoftwareRasterizer,
     formatDeviceReportJson,
     formatDeviceReportMarkdown,
     formatUtcOffset,
@@ -18,6 +20,7 @@
   } from './logic';
 
   const NS = 'tool:device-info';
+  let test = $state('summaryTab');
 
   interface NavigatorUADataLike {
     brands?: Array<{ brand: string; version: string }>;
@@ -766,6 +769,18 @@
 </script>
 
 <div class="di-bench" data-testid="device-info-bench">
+  <div class="instrument">
+    <div class="rail tests" role="group" aria-label={t('name', undefined, NS)}>
+      {#each ['summaryTab', 'displayTest', 'keyboard', 'mouse', 'touch', 'gamepad'] as tab}
+        <button type="button" class="toolpick" aria-pressed={test === tab} onclick={() => (test = tab)}>
+          {t(tab, undefined, NS)}
+        </button>
+      {/each}
+    </div>
+  </div>
+  {#if test !== 'summaryTab'}
+    {#key test}<HardwareTests mode={test} />{/key}
+  {:else}
   <!-- Top action bar -->
   <div class="di-toolbar">
     <div class="di-toolbar__left">
@@ -1110,9 +1125,21 @@
       </div>
     </div>
   </section>
+  {/if}
 </div>
 
 <style>
+  @media (max-width: 560px) {
+    .rail.tests {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tests .toolpick {
+      padding-inline: 0.125rem;
+      overflow-wrap: anywhere;
+    }
+  }
+
   .di-bench {
     display: flex;
     flex-direction: column;

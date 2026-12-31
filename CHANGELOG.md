@@ -2,6 +2,20 @@
 
 All notable changes to `pikbay` are documented in this file. Published release sections are append-only; newer releases are added at the top.
 
+## [0.3.3] - 2026-12-31
+
+### Added
+
+- Three local tools (33 total): Data Workbench, Image Editor and Screen Ruler. No new runtime dependencies or server endpoints.
+- Infer multi-column transformations from examples, preview ambiguous matches and fill only blanks. Import delimited text, aligned columns or JSON, clean and join data, then export CSV, TSV, JSON or Markdown.
+- Crop and stitch images, edit layers, annotate screenshots and export flattened PNG, JPEG or WebP copies. Solid masks cover sensitive pixels before sampling and again after drawing annotations.
+- Calibrate on-screen measurements against a physical object. Detected zoom or display changes invalidate previous readings. Device diagnostics now include display, keyboard, mouse, touch and gamepad tests.
+
+### Changed
+
+- Image upscaling waits for **Upscale** instead of running on import or a settings change. **Stop** terminates the current Worker and keeps the source image. CNN modes request high-performance WebGL2 and explain CPU fallback; spatial and pixel-art modes use the CPU by design.
+- Shared local image processing and software-renderer detection across tools. No configuration changes or data migration required.
+
 ## [0.3.2] - 2026-12-30
 
 ### Added

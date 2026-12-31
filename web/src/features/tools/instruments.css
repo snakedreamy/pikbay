@@ -1,0 +1,107 @@
+/* 工作台的操作带和参数栏；画布、表格及刻度各自负责布局。 */
+.instrument {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  min-width: 0;
+  font-size: var(--text-base);
+}
+.instrument .rail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0.5rem;
+}
+.instrument .rail .push {
+  margin-inline-start: auto;
+}
+.instrument .rail > label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  color: var(--ink-2);
+}
+.instrument .rail > * {
+  max-width: 100%;
+}
+.instrument .rail :is(input:not([type='checkbox'], [type='radio']), textarea),
+.instrument textarea.entry {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  border-radius: var(--r-key);
+  color: var(--ink);
+  padding: 0.45rem 0.625rem;
+  font: inherit;
+}
+.instrument .rail input[type='number'] {
+  width: 6.25rem;
+}
+.instrument .rail input[type='color'] {
+  padding: 0.125rem;
+  width: 2.5rem;
+  height: 2.125rem;
+  cursor: pointer;
+}
+.instrument input[type='range'] {
+  accent-color: var(--mint);
+}
+.instrument .rail .stretch {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.instrument textarea.entry {
+  width: 100%;
+  resize: vertical;
+  min-height: 5rem;
+  font: var(--text-sm)/1.5 var(--font-mono);
+}
+.instrument .tally {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.instrument .issue {
+  color: var(--fault);
+  overflow-wrap: anywhere;
+}
+.instrument .subrail {
+  padding-block: 0.625rem;
+  border-block: 1px solid var(--hairline);
+}
+.instrument .toolpick {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-key);
+  padding: 0.5rem 0.625rem;
+  color: var(--ink-2);
+  font: inherit;
+}
+.instrument .toolpick:is(:hover, :focus-visible) {
+  background: var(--groove);
+  color: var(--ink);
+}
+.instrument .toolpick[aria-pressed='true'] {
+  color: var(--mint);
+  background: var(--mint-soft);
+  border-color: color-mix(in srgb, var(--mint) 25%, transparent);
+}
+.instrument .toolpick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.instrument .rail .pk-select {
+  max-width: 100%;
+}
+@media (max-width: 560px) {
+  .instrument .rail {
+    gap: 0.375rem;
+  }
+  .instrument .toolpick {
+    padding-inline: 0.5rem;
+  }
+}

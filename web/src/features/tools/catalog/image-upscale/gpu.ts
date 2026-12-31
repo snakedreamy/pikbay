@@ -1,5 +1,9 @@
 import { CHANNELS, type Convolve, type Kernel, type Model } from './cnn';
 import { cnnSourceHalo, TILE } from './logic';
+import { detectSoftwareRasterizer } from '../../../../lib/renderer';
+
+export type Fallback = 'cpuMode' | 'noCanvas' | 'noWebgl' | 'software' | 'noFloat' | 'noMrt' | 'shader' | 'gpuInit' | 'gpuRun' | 'contextLost';
+export type Backend = { renderer?: string; reason?: Fallback };
 
 // 3× has the widest native pass. Varying alpha adds a second image below the RGB input.
 export const SIDE = TILE + 2 * cnnSourceHalo(3);
@@ -68,11 +72,14 @@ export interface Accelerator {
 }
 
 /** Reuse two banks of eight RGBA faces, plus four extra faces for the native 4× head. */
-export function createAccelerator(model: Model): Accelerator | undefined {
+export function createAccelerator(model: Model, backend: Backend): Accelerator | undefined {
+  backend.reason = 'noCanvas';
   if (typeof OffscreenCanvas === 'undefined') return;
-  const gl = new OffscreenCanvas(1, 1).getContext('webgl2', {
-    antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true,
-  });
+  backend.reason = 'noWebgl';
+  const options = { antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' } as const;
+  const preferred = new OffscreenCanvas(1, 1).getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
+  // 部分双显卡驱动拒绝严格上下文。放宽后仍要排除软件渲染，不能把它标成 GPU。
+  const gl = preferred ?? new OffscreenCanvas(1, 1).getContext('webgl2', options);
   if (!gl) return;
   const textures: WebGLTexture[] = [], buffers: WebGLBuffer[] = [];
   const framebuffers: WebGLFramebuffer[] = [], programs: WebGLProgram[] = [];
@@ -94,6 +101,9 @@ export function createAccelerator(model: Model): Accelerator | undefined {
       gl.compileShader(shader);
       gl.attachShader(p, shader);
       gl.deleteShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader) || 'Shader compile failed');
+      }
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'Shader link failed');
@@ -138,15 +148,20 @@ export function createAccelerator(model: Model): Accelerator | undefined {
     })
   );
   try {
-    // Reject software WebGL2 rasterizers even when they bypass failIfMajorPerformanceCaveat.
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const software = info && /swiftshader|llvmpipe|softpipe|lavapipe|software rasterizer|basic render driver/i
-      .test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-    if (software || !gl.getExtension('EXT_color_buffer_float') || gl.getParameter(gl.MAX_DRAW_BUFFERS) < MRT) {
+    if (info) backend.renderer = gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || undefined;
+    if (detectSoftwareRasterizer(backend.renderer ?? '')) backend.reason = 'software';
+    else if (!preferred && !backend.renderer) backend.reason = 'noWebgl';
+    else if (!gl.getExtension('EXT_color_buffer_float')) backend.reason = 'noFloat';
+    else if (gl.getParameter(gl.MAX_DRAW_BUFFERS) < MRT || gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) < MRT) backend.reason = 'noMrt';
+    else backend.reason = undefined;
+    if (backend.reason) {
       dispose();
       return;
     }
+    backend.reason = 'shader';
     const first = program(1), body = program(CHANNELS / 4);
+    backend.reason = 'gpuInit';
     const input = texture();
     const banks = [[target(), target()], [target(), target()]];
     const extra = target();
@@ -186,9 +201,11 @@ export function createAccelerator(model: Model): Accelerator | undefined {
         gl.readBuffer(gl.COLOR_ATTACHMENT0 + c % MRT);
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, result, c * plane);
       }
-      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('Float readback failed');
+      if (gl.isContextLost()) backend.reason = 'contextLost';
+      if (backend.reason || gl.getError() !== gl.NO_ERROR) throw new Error('Float readback failed');
       return result;
     };
+    backend.reason = undefined;
     return { convolve, dispose };
   } catch (error) {
     dispose();

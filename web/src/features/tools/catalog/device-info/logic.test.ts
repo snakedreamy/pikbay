@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { detectSoftwareRasterizer } from '../../../../lib/renderer';
 import {
   computeAspectRatio,
   computeRefreshRateFromTimestamps,
-  detectSoftwareRasterizer,
   formatDeviceReportMarkdown,
   formatUtcOffset,
   parseUaAndHints,

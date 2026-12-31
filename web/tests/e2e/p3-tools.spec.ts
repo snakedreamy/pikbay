@@ -30,11 +30,14 @@ const ALL_TOOL_IDS = [
   'unit-convert',
   'cert-inspector',
   'image-studio',
+  'data-workbench',
+  'screen-ruler',
+  'image-editor',
   'image-upscale',
 ] as const;
 
-test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
-  test('renders all 30 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
+test.describe('P3 Local-Only Toolbox: All 33 Plugin Workbenches, Bilingual i18n & Zero Network Leak', () => {
+  test('renders all 33 tools in symmetric index, supports favorites & category select, and mounts every lazy tool chunk under strict CSP without network calls', async ({
     page,
     baseURL,
   }) => {
@@ -208,7 +211,20 @@ test.describe('P3 Local-Only Toolbox: All 30 Plugin Workbenches, Bilingual i18n 
         await expect(page.getByRole('radio', { name: '16×' })).toBeVisible();
         const sampleBtn = page.locator('button.sample');
         await expect(sampleBtn).toBeVisible({ timeout: 10_000 });
+        const started: string[] = [];
+        page.on('worker', (worker) => started.push(worker.url()));
         await sampleBtn.click();
+        const start = page.getByRole('button', { name: /^Upscale$|开始放大/ });
+        await expect(start).toBeVisible();
+        await page.getByRole('radio', { name: '16×' }).click();
+        await expect(start).toBeVisible();
+        expect(started).toEqual([]);
+        await start.click();
+        await page.getByRole('button', { name: /^Stop$|停止/ }).click();
+        await expect(start).toBeVisible();
+        await expect(page.getByRole('slider')).toHaveCount(0);
+        await page.getByRole('radio', { name: '2×', exact: true }).click();
+        await start.click();
         await expect(page.getByRole('slider')).toBeVisible({ timeout: 20_000 });
         await expect(
           page.getByRole('button', { name: /Download|下载图片/i })

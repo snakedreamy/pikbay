@@ -1,3 +1,4 @@
+import { rasterType } from '../../../../lib/raster-type';
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { cpuConvolution, decodeModel, RADIUS, reconstructNative, type Convolve } from './cnn';
@@ -9,7 +10,6 @@ import {
   MAX_BYTES,
   maxTileForScale,
   MODES,
-  rasterType,
   SCALES,
   upscale,
   type Mode,

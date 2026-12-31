@@ -1,5 +1,5 @@
 import { cpuConvolution, decodeModel, type Convolve } from './cnn';
-import { createAccelerator, type Accelerator } from './gpu';
+import { createAccelerator, type Accelerator, type Backend } from './gpu';
 import {
   maxTileForScale,
   upscale,
@@ -19,7 +19,8 @@ export type Request = {
 };
 
 export type Reply =
-  | { type: 'tile'; tile: Tile; gpu: boolean }
+  | { type: 'backend'; backend: Backend }
+  | { type: 'tile'; tile: Tile }
   | { type: 'done'; ms: number; blob?: Blob }
   | { type: 'error' };
 
@@ -46,11 +47,13 @@ function begin({ src, mode, scale, weights, streamPng }: Request) {
   const outHeight = src.height * scale;
 
   let convolve: Convolve | undefined;
+  const backend: Backend = { reason: 'cpuMode' };
+  const notify = () => self.postMessage({ type: 'backend', backend } satisfies Reply);
   if (weights) {
     const model = decodeModel(weights);
     const cpu = cpuConvolution(model);
     try {
-      gpu = createAccelerator(model);
+      gpu = createAccelerator(model, backend);
     } catch (error) {
       console.warn('WebGL2 initialization failed; using CPU', error);
     }
@@ -62,12 +65,15 @@ function begin({ src, mode, scale, weights, streamPng }: Request) {
           console.warn('WebGL2 unavailable; continuing on CPU', error);
           gpu?.dispose();
           gpu = undefined;
+          backend.reason ??= 'gpuRun';
+          notify();
         }
       }
       return cpu(pixels, w, h, nativeScale);
     };
   }
 
+  notify();
   const maxTile = maxTileForScale(scale);
   // Keep the largest valid CPU pass at 64 × 64, including the second pass at 8× and 16×.
   const cpuTile = scale <= 4 ? 64 : 16;
@@ -99,14 +105,9 @@ async function copyTileIntoStrip(tile: Tile): Promise<void> {
   }
 }
 
-// Demand-driven pull protocol: main thread paints each tile before requesting 'next', bounding memory and releasing WebGL2 immediately on cancel.
-self.onmessage = async ({ data }: MessageEvent<Request | 'next' | 'cancel'>) => {
+// Demand-driven pull protocol: main thread paints each tile before requesting 'next', bounding memory.
+self.onmessage = async ({ data }: MessageEvent<Request | 'next'>) => {
   try {
-    if (data === 'cancel') {
-      release(true);
-      self.close();
-      return;
-    }
     if (data !== 'next') tiles = begin(data);
     const next = tiles.next();
     if (next.done) {
@@ -121,7 +122,7 @@ self.onmessage = async ({ data }: MessageEvent<Request | 'next' | 'cancel'>) => 
     } else {
       const tile = next.value;
       await copyTileIntoStrip(tile);
-      self.postMessage({ type: 'tile', tile, gpu: Boolean(gpu) } satisfies Reply, {
+      self.postMessage({ type: 'tile', tile } satisfies Reply, {
         transfer: [tile.data.buffer],
       });
     }

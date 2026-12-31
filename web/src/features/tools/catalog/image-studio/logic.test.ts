@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyImageEnhancementToRgba, applyRedactionBoxesToRgba } from './pixels';
+import { applyImageEnhancementToRgba } from '../../../../lib/image-enhance';
+import { applyRedactionBoxesToRgba } from '../../../../lib/image-redaction';
 import { detectImageFormat, inspectImageMetadata } from './logic';
 import { generateMetadata, injectDemoGpsExifIntoJpeg } from './exif';
 import { stripImageMetadataLossless } from './metadata';

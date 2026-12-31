@@ -50,7 +50,7 @@
     </td>
     <td align="center" width="33%">
       <img alt="pikbay Local IT Toolbox" src="docs/images/preview-tools-dark.png" width="310"><br/>
-      <sub><strong>Local IT Toolbox (<code>/tools</code>)</strong> — 30 lazy-loaded, 100% in-browser utilities with zero network calls</sub>
+      <sub><strong>Local IT Toolbox (<code>/tools</code>)</strong> — 33 lazy-loaded, 100% in-browser utilities with zero network calls</sub>
     </td>
   </tr>
 </table>
@@ -58,14 +58,14 @@
 
 <!-- markdownlint-enable first-line-h1 no-inline-html -->
 
-**pikbay** consolidates a homelab **service startpage**, an end-to-end **network speedtest**, a **30-tool local-only developer & sysadmin toolbox**, and a **zero-storage encrypted peer-to-peer drop** into one self-contained Rust executable (`#![forbid(unsafe_code)]`) with all frontend assets embedded at compile time. It runs without a database, makes zero external network requests, and never writes state to disk—making it equally suited for Raspberry Pi / ARM SBCs, NAS boxes, bare-metal Linux hosts, and `--read-only` `FROM scratch` containers.
+**pikbay** consolidates a homelab **service startpage**, an end-to-end **network speedtest**, a **33-tool browser-local toolbox**, and a **zero-storage encrypted peer-to-peer drop** into one self-contained Rust executable (`#![forbid(unsafe_code)]`) with all frontend assets embedded at compile time. It runs without a database, makes zero external network requests, and never writes state to disk—making it equally suited for Raspberry Pi / ARM SBCs, NAS boxes, bare-metal Linux hosts, and `--read-only` `FROM scratch` containers.
 
 - [Why pikbay?](#why-pikbay)
 - [Features](#features)
   - [Startpage & Hardware Status Strip (`/`)](#startpage--hardware-status-strip-)
   - [Streaming Network Speedtest (`/speedtest`)](#streaming-network-speedtest-speedtest)
   - [Peer-to-Peer Encrypted Drop (`/drop`)](#peer-to-peer-encrypted-drop-drop)
-  - [100% In-Browser IT Toolbox (`/tools`, 30 Tools)](#100-in-browser-it-toolbox-tools-30-tools)
+  - [100% In-Browser IT Toolbox (`/tools`, 33 Tools)](#100-in-browser-it-toolbox-tools-33-tools)
 - [Getting Started](#getting-started)
   - [Option 1: Prebuilt Binary + `systemd` (Recommended for Bare Metal / SBCs)](#option-1-prebuilt-binary--systemd-recommended-for-bare-metal--sbcs)
   - [Option 2: Multi-Arch Container (`ghcr.io` / Docker / Podman)](#option-2-multi-arch-container-ghcrio--docker--podman)
@@ -115,18 +115,35 @@ When managing a personal server, homelab, or Tailscale tailnet, bookmarks, inter
 - **Ephemeral X25519 + PIN-Bound 256-Bit AEAD**: Both browsers generate ephemeral X25519 key pairs and derive session keys via `HKDF-SHA256` bound to both random salts and the 6-digit PIN. Metadata (filename, MIME, byte length) is encrypted and sent **only after** mutual Key Confirmation MACs succeed; payloads stream in `64 KiB` **ChaCha20-Poly1305** chunks with monotonic sequence numbers and an authenticated EOF frame (works identically on HTTPS and plain-HTTP LAN IPs).
 - **WebRTC Direct + Automatic Zero-Storage Ciphertext Relay Fallback**: Negotiates a direct LAN `RTCDataChannel` (`iceServers: []`, zero external STUN/TURN calls) so bytes bypass the server completely. When Wi-Fi AP isolation, container NAT, or cross-subnet routing blocks P2P after 3 seconds, `/drop` seamlessly streams the exact same AEAD ciphertext chunks through `/api/drop/ws` with bounded backpressure (`max_relay_mb = 1024`) and zero server storage. Delivery is acknowledged after the receiver assembles the file or decodes the text, not after a save to disk.
 
-### 100% In-Browser IT Toolbox (`/tools`, 30 Tools)
+### 100% In-Browser IT Toolbox (`/tools`, 33 Tools)
 
-Includes **30 lazy-chunked developer & sysadmin utilities** (architected for 100+ tools via auto-discovered `catalog/<tool-id>/` plugins), with pure-TypeScript fallbacks so digests, TOTP, and AEAD encryption work even on plain-HTTP private LAN IPs:
+All **33 tools** load on demand, with pure-TypeScript fallbacks so digests, TOTP, and AEAD encryption work even on plain-HTTP private LAN IPs:
 
 | Category | Built-in Tools |
 |---|---|
-| **Encoding, Math & Formats** | `Base64 Codec` (Standard / URL-Safe + binary file import/export), `URL Codec`, `JSON Formatter & Validator` (lossless 64-bit integers + exact line/column error locator), `YAML · JSON · TOML Converter` (three-way config converter & line/col validator), `Timestamp Converter` (`Auto / s / ms`, local DST & ISO 8601), `Radix Converter` (`BigInt` base 2–36), `RMB Uppercase Converter` (two-way PBOC Chinese financial uppercase & numeric converter with strict typo/ambiguity/rejection-risk validator and voucher digit grid), `Storage & Bandwidth Calculator` (SI `GB/TB` ↔ IEC `GiB/TiB` & protocol-aware link transfer ETA), `Color Space Converter` (`HEX / RGB / HSL / OKLCH`) |
+| **Encoding, Math & Formats** | `Base64 Codec` (Standard / URL-Safe + binary file import/export), `URL Codec`, `JSON Formatter & Validator` (lossless 64-bit integers + exact line/column error locator), `YAML · JSON · TOML Converter` (three-way config converter & line/col validator), `Timestamp Converter` (`Auto / s / ms`, local DST & ISO 8601), `Radix Converter` (`BigInt` base 2–36), `RMB Uppercase Converter` (two-way PBOC Chinese financial uppercase & numeric converter with strict typo/ambiguity/rejection-risk validator and voucher digit grid), `Storage & Bandwidth Calculator` (SI `GB/TB` ↔ IEC `GiB/TiB` & protocol-aware link transfer ETA), `Screen Ruler` (lengths, diameters, rectangles and angles), `Color Space Converter` (`HEX / RGB / HSL / OKLCH`) |
 | **Crypto & Tokens** | `Hash Digest` (`SHA-1 / SHA-256 / SHA-384 / SHA-512` & `MD5`), `HMAC Generator`, `Bcrypt Hash & Verifier` (Web Worker cost-adjustable `$2b$` + `.htpasswd` & Caddy `basic_auth`), `Offline Text Encryption` (`PBKDF2-SHA256` + `AES-256-GCM` `PKB1` armor), `X.509 Certificate & CSR Inspector` (offline ASN.1 DER parser for cert chains & PKCS#10 CSRs with SANs, expiry countdown & SHA-256 fingerprints), `UUID v4 / v7 Generator`, `Password & Token Generator` (rejection-sampled CSPRNG + Shannon entropy), `JWT Offline Inspector`, `TOTP Generator` (RFC 6238 Base32 & `otpauth://` with Previous / Current / Next windows) |
-| **Text, Diff & Web** | `Text & File Diff` (dual file drop, SHA-256 comparison for files containing NUL or malformed UTF-8, Split/Unified views, collapsible context & trailing-space toggle), `Regex Tester` (capture table + Web Worker 800ms ReDoS timeout), `Text Stats & Case Converter` (graphemes, code points, UTF-8/UTF-16 sizes, CJK & words, `LF/CRLF` detection, reading time, token frequency & 9 naming styles), `URL Parser & Builder` (interactive Query parameter table & live URL reconstruction), `Device & Browser Inspector` (physical pixels, live `Hz` refresh rate, Client Hints, WebGL/WebGPU renderer, 1080p60 hardware codec matrix & Markdown/JSON report) |
-| **Network, Ops & Graphics** | `IPv4 / IPv6 Subnet Calculator` (`BigInt` CIDR math, RFC 3021 `/31` & RFC 5952 compression), `Chmod Calculator` (POSIX `rwx` + `SUID / SGID / Sticky` matrix ↔ octal/symbolic/CLI), `Docker / Quadlet Converter` (`docker/podman run` → `compose.yaml` & Podman `.container` Quadlet), `Cron Parser` (5/6-field Vixie Cron + next 8 local runs), `QR Code Generator & Scanner` (`SVG` / `PNG` export + offline drag-drop / `Ctrl+V` screenshot Reed-Solomon QR decoder), `Image Compressor & Privacy Scrubber` (deep GPS/timezone/serial/hidden EXIF thumbnail/AI prompt/container forensics, lossless EXIF stripper, drag-to-redact mosaic/blur & `WebP / AVIF / JPEG / PNG` encoder), `Image Super-Resolution Upscaler` (first-party 32-channel dual-domain native `2×`/`4×` CNN + directional spatial SR + pixel-art `2×–16×` tiled `WebGL2` / Worker upscaler with up to `32K / 400 MP` streaming PNG export and split comparison curtain) |
+| **Text, Diff & Web** | `Text & File Diff` (dual file drop, SHA-256 comparison for files containing NUL or malformed UTF-8, Split/Unified views, collapsible context & trailing-space toggle), `Regex Tester` (capture table + Web Worker 800ms ReDoS timeout), `Text Stats & Case Converter` (graphemes, code points, UTF-8/UTF-16 sizes, CJK & words, `LF/CRLF` detection, reading time, token frequency & 9 naming styles), `URL Parser & Builder` (interactive Query parameter table & live URL reconstruction), `Data Workbench` (example-based fill, split, clean, deduplicate, look up and export filtered rows), `Device & Hardware Tests` (display, keyboard, mouse, touch and gamepads, physical pixels, live `Hz` refresh rate, Client Hints, WebGL/WebGPU renderer, 1080p60 hardware codec matrix & Markdown/JSON report) |
+| **Network, Ops & Graphics** | `IPv4 / IPv6 Subnet Calculator` (`BigInt` CIDR math, RFC 3021 `/31` & RFC 5952 compression), `Chmod Calculator` (POSIX `rwx` + `SUID / SGID / Sticky` matrix ↔ octal/symbolic/CLI), `Docker / Quadlet Converter` (`docker/podman run` → `compose.yaml` & Podman `.container` Quadlet), `Cron Parser` (5/6-field Vixie Cron + next 8 local runs), `QR Code Generator & Scanner` (`SVG` / `PNG` export + offline drag-drop / `Ctrl+V` screenshot Reed-Solomon QR decoder), `Image Compressor & Privacy Scrubber` (deep GPS/timezone/serial/hidden EXIF thumbnail/AI prompt/container forensics, lossless EXIF stripper, drag-to-redact mosaic/blur & `WebP / AVIF / JPEG / PNG` encoder), `Image Editor` (crop, stitch, layers, screenshot annotations and watermarks), `Image Super-Resolution Upscaler` (first-party 32-channel dual-domain native `2×`/`4×` CNN + directional spatial SR + pixel-art `2×–16×` tiled upscaling with up to `32K / 400 MP` streaming PNG export and split comparison curtain) |
 
-Press `/` or `⌘K` (`Ctrl+K`) anywhere to open the global command palette and search bookmarks, hosts, workspaces, and all 30 tools across **English** and **Simplified Chinese (`简体中文`)**. Hover, focus or tap `?` beside a tool name for details.
+Press `/` or `⌘K` (`Ctrl+K`) to open the global command palette and search bookmarks, hosts, workspaces, and all 33 tools across **English** and **Simplified Chinese (`简体中文`)**. Hover, focus or tap `?` beside a tool name for details.
+
+#### Clean a table by example
+
+Paste cells from Excel or WPS, or import CSV, TSV, JSON or aligned text. Type one or two expected results into an empty column, such as `Beijing` for `server-beijing-001.local`. Choose **Flash fill**, review the suggestions and apply one. Existing values stay intact and unmatched cells stay blank.
+
+The workbench handles a single table, not `.xlsx` workbooks. Input limits are 4 MiB, 20,000 rows, 128 columns and 200,000 cells. Filters affect the view and export only. CSV, TSV and copied ranges prefix potential formulas with an apostrophe. Export JSON to keep the original strings. Save your results before leaving the page.
+
+#### Edit screenshots and enlarge images
+
+- **Image Editor**: Add PNG, JPEG or WebP images. Arrange and crop them before adding arrows, steps or redactions. Scroll stitching keeps uncertain overlaps intact for manual trimming. Exports are flattened still images. Recheck redactions after moving the images beneath them.
+- **Image Super-Resolution Upscaler**: Choose an image, mode and scale, then click **Upscale**. **Stop** keeps the source. The two CNN modes request WebGL2; the browser and OS choose the adapter. A reason appears next to `Worker CPU` when acceleration is unavailable. Spatial and pixel-art modes always use the CPU.
+
+#### Test input devices and measure physical objects
+
+Open **Device & Hardware Tests** and select a test. The keyboard test listens only while focused; `Esc` exits. System shortcuts may not reach the browser. Mouse event frequency is not the USB polling rate. Gamepad testing requires browser support; press a button on the connected controller.
+
+Calibrate **Screen Ruler** against a standard card or a physical ruler. Screen diagonal gives only an estimate. Recalibrate after zooming, rotating or moving between displays, even if no prompt appears.
 
 #### Before sharing a photo
 
@@ -148,7 +165,7 @@ Download the archive for your platform (`x86_64-unknown-linux-musl`, `aarch64-un
 
 ```bash
 # Example for Linux x86_64 (replace with aarch64-unknown-linux-musl on ARM64 SBCs/servers)
-VERSION="v0.3.2"
+VERSION="v0.3.3"
 ARCH="x86_64-unknown-linux-musl"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/pikbay-${VERSION}-${ARCH}.tar.gz"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/SHA256SUMS.txt"
@@ -312,7 +329,7 @@ For **Nginx**, forward `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host
 | `PIKBAY_AUTH_PASSWORD` | — | Optional plaintext password injected via environment (hashed into Argon2id in memory at startup) |
 | `PIKBAY_AUTH_PASSWORD_HASH` | — | Optional Argon2id PHC hash string injected via environment |
 | `pikbay hash-password` | — | Reads a password line from `stdin` and outputs an Argon2id PHC hash |
-| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.2 (...)`) |
+| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.3 (...)`) |
 
 ### Building & Verifying from Source
 
