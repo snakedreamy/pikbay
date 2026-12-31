@@ -2,6 +2,12 @@
 
 All notable changes to `pikbay` are documented in this file. Published release sections are append-only; newer releases are added at the top.
 
+## [0.3.4] - 2026-12-31
+
+### Packaging
+
+- Rebuild the 0.3.3 release under a new tag after the GitHub Release publishing step failed. No changes to application behavior, dependencies, configuration or stored data. The 0.3.3 container remains usable.
+
 ## [0.3.3] - 2026-12-31
 
 ### Added

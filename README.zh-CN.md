@@ -165,7 +165,7 @@
 
 ```bash
 # 以 Linux x86_64 为例（ARM64 设备请改为 aarch64-unknown-linux-musl）
-VERSION="v0.3.3"
+VERSION="v0.3.4"
 ARCH="x86_64-unknown-linux-musl"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/pikbay-${VERSION}-${ARCH}.tar.gz"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/SHA256SUMS.txt"
@@ -329,7 +329,7 @@ pikbay.example.com {
 | `PIKBAY_AUTH_PASSWORD` | — | 可选：环境变量注入明文密码（启动时在内存转为 Argon2id 哈希） |
 | `PIKBAY_AUTH_PASSWORD_HASH` | — | 可选：环境变量注入 Argon2id PHC 哈希字符串 |
 | `pikbay hash-password` | — | 从标准输入读取密码并输出 Argon2id 哈希 |
-| `pikbay --version` / `-V` | — | 打印版本号与内嵌构建提交号（如 `pikbay 0.3.3 (...)`） |
+| `pikbay --version` / `-V` | — | 打印版本号与内嵌构建提交号（如 `pikbay 0.3.4 (...)`） |
 
 ### 从源码编译与全量质量门禁
 

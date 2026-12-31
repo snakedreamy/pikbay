@@ -165,7 +165,7 @@ Download the archive for your platform (`x86_64-unknown-linux-musl`, `aarch64-un
 
 ```bash
 # Example for Linux x86_64 (replace with aarch64-unknown-linux-musl on ARM64 SBCs/servers)
-VERSION="v0.3.3"
+VERSION="v0.3.4"
 ARCH="x86_64-unknown-linux-musl"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/pikbay-${VERSION}-${ARCH}.tar.gz"
 curl -fLO "https://github.com/snakedreamy/pikbay/releases/download/${VERSION}/SHA256SUMS.txt"
@@ -329,7 +329,7 @@ For **Nginx**, forward `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host
 | `PIKBAY_AUTH_PASSWORD` | — | Optional plaintext password injected via environment (hashed into Argon2id in memory at startup) |
 | `PIKBAY_AUTH_PASSWORD_HASH` | — | Optional Argon2id PHC hash string injected via environment |
 | `pikbay hash-password` | — | Reads a password line from `stdin` and outputs an Argon2id PHC hash |
-| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.3 (...)`) |
+| `pikbay --version` / `-V` | — | Prints version and embedded Git commit (`pikbay 0.3.4 (...)`) |
 
 ### Building & Verifying from Source
 
